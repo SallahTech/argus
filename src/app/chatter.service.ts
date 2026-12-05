@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
-import { collectMentions, isCredibleExploit, signalAt, triage, TriagedMention } from '../core/chatter';
+import { collectMentions, isCredibleExploit, settle, signalAt, triage, TriagedMention } from '../core/chatter';
 import { ChatterLookup } from '../core/pipeline';
 import { ChatterCheckEntity, FindingEntity, MentionEntity } from './entities';
 import { EventsService } from './events.service';
@@ -43,7 +43,7 @@ export class ChatterService {
     const out = new Map<string, TriagedMention[]>();
     for (const m of await this.mentions.find()) {
       const list = out.get(m.query) ?? [];
-      list.push({ id: m.id, source: m.source, query: m.query, url: m.url, title: m.title, text: m.text, author: m.author, createdAt: m.createdAt, popularity: m.popularity, triage: m.triage });
+      list.push(settle({ id: m.id, source: m.source, query: m.query, url: m.url, title: m.title, text: m.text, author: m.author, createdAt: m.createdAt, popularity: m.popularity, triage: m.triage }));
       out.set(m.query, list);
     }
     return out;
@@ -63,7 +63,7 @@ export class ChatterService {
     const rows = await this.mentions.find({ where: { query: In([...new Set(ids)]) } });
     const rank = { exploit: 0, analysis: 1, news: 2, noise: 3 } as const;
     return rows
-      .map((m) => ({ id: m.id, source: m.source, query: m.query, url: m.url, title: m.title, text: m.text, author: m.author, createdAt: m.createdAt, popularity: m.popularity, triage: m.triage }))
+      .map((m) => (settle({ id: m.id, source: m.source, query: m.query, url: m.url, title: m.title, text: m.text, author: m.author, createdAt: m.createdAt, popularity: m.popularity, triage: m.triage })))
       .sort((a, b) => rank[a.triage.kind] - rank[b.triage.kind] || b.createdAt.localeCompare(a.createdAt));
   }
 

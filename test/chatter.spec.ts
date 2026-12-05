@@ -1,4 +1,4 @@
-import { claudeTriage, collectMentions, ruleTriage, signalAt, triage, TriagedMention } from '../src/core/chatter';
+import { claudeTriage, collectMentions, fromKnownCollection, ruleTriage, settle, signalAt, triage, TriagedMention } from '../src/core/chatter';
 import { Mention } from '../src/core/chatter/types';
 import { assess } from '../src/core/scoring';
 import { Dependency, Vulnerability } from '../src/core/types';
@@ -63,6 +63,21 @@ describe('collectors', () => {
   });
 });
 
+describe('known collections', () => {
+  it('override Claude: a benchmark repo it called an exploit becomes noise', async () => {
+    const claude = (async () => ok({ content: [{ type: 'text', text: JSON.stringify({ results: [{ index: 0, kind: 'exploit', confidence: 0.9, suspicious: false, reason: 'PoC' }] }) }] })) as unknown as typeof fetch;
+    const [m] = await triage([mention({ title: 'ossf-cve-benchmark/CVE-2026-4926' })], ctx, { apiKey: 'k', fetch: claude });
+    expect(m.triage).toMatchObject({ kind: 'noise', by: 'rules' });
+    // the same answer for an ordinary repo stays Claude's
+    const [poc] = await triage([mention({ title: 'alice/CVE-2026-4926-poc' })], ctx, { apiKey: 'k', fetch: claude });
+    expect(poc.triage).toMatchObject({ kind: 'exploit', by: 'claude' });
+  });
+  it('also settle mentions already stored as exploits', () => {
+    const stored = { ...mention({ title: 'ossf-cve-benchmark/CVE-2026-4926' }), triage: { kind: 'exploit' as const, confidence: 0.9, suspicious: false, reason: 'PoC', by: 'claude' as const } };
+    expect(settle(stored).triage.kind).toBe('noise');
+  });
+});
+
 describe('rule triage', () => {
   it('PoC repo -> exploit', () => expect(ruleTriage(mention({ title: 'alice/CVE-2026-4926-poc', text: 'PoC exploit' }), ctx).kind).toBe('exploit'));
   it('CVE feed / mirror -> noise', () => expect(ruleTriage(mention({ title: 'trickest/cve', text: 'CVE-2026-4926 and 10k others' }), ctx).kind).toBe('noise'));
@@ -70,6 +85,12 @@ describe('rule triage', () => {
   it('HN deep dive -> analysis; plain story -> news', () => {
     expect(ruleTriage(mention({ source: 'hackernews', title: 'CVE-2026-4926 deep dive' }), ctx).kind).toBe('analysis');
     expect(ruleTriage(mention({ source: 'hackernews', title: 'CVE-2026-4926 fixed in 8.4.0' }), ctx).kind).toBe('news');
+  });
+  it('CVE benchmarks and datasets are noise, even when they say PoC', () => {
+    const bench = mention({ title: 'ossf-cve-benchmark/CVE-2017-16114', text: 'PoC exploit test case for CVE-2017-16114' });
+    expect(ruleTriage(mention({ title: 'x/cve-benchmark', text: 'CVE-2026-4926 exploit corpus' }), ctx).kind).toBe('noise');
+    expect(fromKnownCollection(bench)).toBe(true);
+    expect(fromKnownCollection(mention({ title: 'alice/CVE-2026-4926-poc' }))).toBe(false);
   });
   it('does not mention the id -> noise', () => expect(ruleTriage(mention({ title: 'random/repo', text: 'cool exploit' }), ctx).kind).toBe('noise'));
 });
