@@ -99,22 +99,20 @@ export async function searchMastodon(query: string, f: FetchFn = fetch, instance
  */
 export async function collectMentions(
   query: string,
-  opts: { fetch?: FetchFn; githubToken?: string; onError?: (source: string, e: Error) => void } = {},
+  opts: { fetch?: FetchFn; githubToken?: string; onError?: (source: string, e: Error) => void; skip?: ReadonlySet<string> } = {},
 ): Promise<Mention[]> {
   const f = opts.fetch ?? fetch;
-  const runs: [string, Promise<Mention[]>][] = [
-    ['github', searchGithub(query, f, opts.githubToken)],
-    ['hackernews', searchHackerNews(query, f)],
-    ['reddit', searchReddit(query, f)],
-    ['mastodon', searchMastodon(query, f)],
-  ];
+  const names = ['github', 'hackernews', 'reddit', 'mastodon'];
+  const off = (name: string, run: () => Promise<Mention[]>) => (opts.skip?.has(name) ? Promise.resolve([]) : run());
+  // allSettled, not one await after another: a source that fails while an earlier one is
+  // still pending would otherwise be an unhandled rejection, and Node exits on those
+  const results = await Promise.allSettled([
+    off('github', () => searchGithub(query, f, opts.githubToken)),
+    off('hackernews', () => searchHackerNews(query, f)),
+    off('reddit', () => searchReddit(query, f)),
+    off('mastodon', () => searchMastodon(query, f)),
+  ]);
   const out: Mention[] = [];
-  for (const [name, p] of runs) {
-    try {
-      out.push(...(await p));
-    } catch (e) {
-      opts.onError?.(name, e as Error);
-    }
-  }
+  results.forEach((r, i) => (r.status === 'fulfilled' ? out.push(...r.value) : opts.onError?.(names[i], r.reason as Error)));
   return out;
 }

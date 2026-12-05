@@ -14,7 +14,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash } from 'crypto';
 import * as semver from 'semver';
-import { map, Observable } from 'rxjs';
+import { interval, map, merge, Observable } from 'rxjs';
 import { Repository } from 'typeorm';
 import { LEVEL_RANK } from '../core/group';
 import { Countermeasure, countermeasure } from '../core/countermeasure';
@@ -256,7 +256,10 @@ export class ApiController {
 
   @Sse('events/stream')
   stream(): Observable<MessageEvent> {
-    return this.events.live().pipe(map((e) => ({ data: e })));
+    // proxies (Railway, nginx, Cloudflare) close a quiet connection after a minute or two;
+    // a named "ping" every 20s keeps it open and never reaches the feed (onmessage ignores named events)
+    const ping = interval(20_000).pipe(map(() => ({ type: 'ping', data: '' }) as MessageEvent));
+    return merge(this.events.live().pipe(map((e) => ({ data: e }) as MessageEvent)), ping);
   }
 
   // ---------- helpers ----------
