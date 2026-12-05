@@ -2,6 +2,8 @@
 
 **A machine that watches your dependencies.** Your audit tool lists 88 vulnerabilities. Argus finds the 4 that can actually reach production, draws the path from your code to each one, and tells you which one to fix first.
 
+**Live demo: [argus.sallahtech.dev](https://argus.sallahtech.dev)**, a read-only Argus watching OWASP NodeGoat, dvws-node and its own code in real time.
+
 ![Argus Machine view: attack paths from your code to vulnerable packages, with a case file open](docs/machine-view.png)
 <sub>Machine view running on a sample NestJS project with simulated feed data.</sub>
 
@@ -151,7 +153,7 @@ Private GitHub repos work with `GITHUB_TOKEN`. It is sent as a header on each gi
 
 ## Public demo (read-only)
 
-`ARGUS_READONLY=true` turns Argus into something you can share: anyone can look at the Machine view, the case files and the time machine, but every `POST` (scans, sweeps, adding repos) and every forced replay needs `Authorization: Bearer $ARGUS_ADMIN_TOKEN`. The scheduled loops keep running as normal. [deploy/demo.config.json](deploy/demo.config.json) watches OWASP NodeGoat, dvws-node and Argus itself.
+`ARGUS_READONLY=true` turns Argus into something you can share (that's how [argus.sallahtech.dev](https://argus.sallahtech.dev) runs): anyone can look at the Machine view, the case files and the time machine, but every `POST` (scans, sweeps, adding repos) and every forced replay needs `Authorization: Bearer $ARGUS_ADMIN_TOKEN`. The scheduled loops keep running as normal. [deploy/demo.config.json](deploy/demo.config.json) watches OWASP NodeGoat, dvws-node and Argus itself.
 
 ### Railway
 
