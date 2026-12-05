@@ -8,6 +8,7 @@ import { findLockfile } from '../core/lockfiles';
 import { HistoryCacheEntity, RepositoryEntity } from './entities';
 import { EventsService } from './events.service';
 import { repoContext } from './repo-context';
+import { ChatterService } from './chatter.service';
 
 const FRESH_MS = 24 * 60 * 60 * 1000;
 
@@ -30,6 +31,7 @@ export class HistoryService {
   constructor(
     @InjectRepository(HistoryCacheEntity) private readonly cache: Repository<HistoryCacheEntity>,
     private readonly events: EventsService,
+    private readonly chatter: ChatterService,
   ) {}
 
   /** Everything the replay result depends on, except the date. */
@@ -62,7 +64,9 @@ export class HistoryService {
     const inflight = this.running.get(repo.id);
     if (inflight) return inflight;
     const started = Date.now();
-    const p = replayHistory(repo.path, repoContext(repo), { since, frames: true })
+    const p = this.chatter
+      .all()
+      .then((chatter) => replayHistory(repo.path, repoContext(repo), { since, frames: true, chatter }))
       .then(async (r) => {
         const computedAt = new Date();
         await this.cache.save({ repoId: repo.id, key, computedAt, report: JSON.stringify(r) });

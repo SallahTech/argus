@@ -43,6 +43,21 @@ your code → @nestjs/core → @nestjs/platform-express → express → body-par
 
 On a real NestJS service, this took the result from "88 vulnerabilities, 0 relevant" (too quiet) to "4 packages on the request path that matter", with dev tooling correctly kept quiet.
 
+## Chatter: public exploits before CISA confirms them
+
+CISA's KEV list confirms exploitation, often weeks after exploit code is public. Argus watches where that code and discussion show up first:
+
+| Source | What it looks for |
+|---|---|
+| GitHub | repositories naming the CVE (proofs of concept, exploits, detection tools) |
+| Hacker News | stories and comments |
+| Reddit | r/netsec, r/cybersecurity |
+| Mastodon | infosec.exchange hashtag timeline |
+
+Put the keys in `.env` (copy `.env.example`); `npm start` loads it. Only vulnerabilities in code that actually runs are searched, each at most every 6 hours. Each new mention is triaged once, as **exploit**, **analysis**, **news** or **noise**, by **Claude** (structured output, model `claude-haiku-5-5` by default) when `ANTHROPIC_API_KEY` is set, and by keyword rules otherwise. Fake proofs of concept (new accounts, password-protected downloads) are flagged as bait and never count.
+
+A credible public exploit raises exploitability to at least 0.85, and a burst of discussion nudges it. CISA KEV still outranks both. The case file shows every mention with its triage reason, the timeline marks the day the exploit appeared, and the time machine counts it from that day. Mentions are untrusted internet text: they are only stored and shown, never executed or followed, and their effect on a score is bounded.
+
 ## Feature-level reachability
 
 A vulnerability lives in one *feature* of a package. Argus checks whether your code uses that feature:
@@ -141,6 +156,7 @@ docker compose up -d --build
 | `GET /api/events`, `GET /api/events/stream` | live feed (SSE) |
 | `POST /api/scan`, `POST /api/repos/:id/scan` | scan now |
 | `POST /api/sweep` | pull fresh KEV + EPSS and rescore now |
+| `POST /api/chatter/sweep` | look for public exploits and discussion now, then rescore |
 | `POST /api/repos` | register a repo `{name, path, internetFacing}` |
 
 ## Layout
@@ -151,6 +167,7 @@ src/core/     the engine, shared by the CLI and the server (no framework code)
   reachability.ts  imports + graph walk + runtime-loaded peers -> attack paths
   feeds.ts         OSV, CISA KEV and EPSS clients
   features.ts      feature rules: is the vulnerable part of a package actually used?
+  chatter/         GitHub / HN / Reddit / Mastodon collectors, Claude triage, signal
   scoring.ts       the scoring model and its reasons
   group.ts         findings -> one "number" per package
   history/         time machine: lockfile git history replayed against past intel
@@ -166,7 +183,7 @@ web/          the Machine view (React + Vite)
 - [x] Watch loop: intel sweeps, lockfile watcher, hourly rescan
 - [x] pnpm and Yarn (Classic + Berry) lockfiles, monorepos
 - [x] Feature-level reachability + build-time-only detection
-- [ ] **Chatter layer:** public PoC repos, HN, r/netsec and Mastodon infosec, triaged by an LLM
+- [x] Chatter layer: public exploits on GitHub, HN, Reddit, Mastodon, triaged by Claude
 - [x] Time machine: lead time before KEV, time to fix (`argus history`)
 - [x] Timeline scrubber in the Machine view
 - [ ] **Admin mode:** open the upgrade PR automatically

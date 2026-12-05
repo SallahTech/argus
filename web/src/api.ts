@@ -90,10 +90,25 @@ export interface ThreatNumber {
   lockfileFormat: string | null;
   countermeasure: { summary: string; options: { title: string; code: string }[] } | null;
   direct: boolean;
+  publicExploit: { since: string; url: string; title: string; source: string } | null;
+}
+
+export interface Mention {
+  id: string;
+  source: 'github' | 'hackernews' | 'reddit' | 'mastodon';
+  query: string;
+  url: string;
+  title: string;
+  text: string;
+  author: string | null;
+  createdAt: string;
+  popularity: number;
+  triage: { kind: 'exploit' | 'analysis' | 'news' | 'noise'; confidence: number; suspicious: boolean; reason: string; by: 'claude' | 'rules' };
 }
 
 export interface CaseFile extends ThreatNumber {
   timeline: { at: string; kind: string; text: string; level?: Level | null }[];
+  chatter: Mention[];
 }
 
 export interface ArgusEvent {
@@ -116,6 +131,7 @@ export interface HistoryFinding {
   severity: string;
   published: string | null;
   kevDate: string | null;
+  exploitPublished: string | null;
   installedFrom: string;
   removedOn: string | null;
   firstRelevant: string | null;
@@ -129,7 +145,7 @@ export interface HistoryFrame {
   date: string;
   graph: Graph;
   counts: { relevant: number; critical: number; watched: number };
-  notes: { kind: 'lockfile' | 'relevant' | 'critical' | 'exploited' | 'resolved'; text: string }[];
+  notes: { kind: 'lockfile' | 'relevant' | 'critical' | 'exploited' | 'poc' | 'resolved'; text: string }[];
 }
 
 export interface HistoryReport {

@@ -12,6 +12,8 @@ import { FindingEntity, RepositoryEntity } from './entities';
 import { EventsService } from './events.service';
 import { ScanService } from './scan.service';
 import { repoContext } from './repo-context';
+import { ChatterService } from './chatter.service';
+import { ChatterLookup } from '../core/pipeline';
 
 const minutes = (v: string | undefined, def: number) => (Number(v) > 0 ? Number(v) : def) * 60_000;
 
@@ -31,6 +33,8 @@ export class WatchService implements OnModuleInit, OnModuleDestroy {
   nextSweepAt: Date | null = null;
   private kevKnown: Set<string> | null = null;
   private sweepTimer?: NodeJS.Timeout;
+  private chatterTimer?: NodeJS.Timeout;
+  readonly chatterIntervalMs = minutes(process.env.CHATTER_INTERVAL_MIN, 60);
   private lockTimer?: NodeJS.Timeout;
   private readonly mtimes = new Map<string, number>();
   private readonly pending = new Map<string, number>();
@@ -42,6 +46,7 @@ export class WatchService implements OnModuleInit, OnModuleDestroy {
     private readonly scanner: ScanService,
     private readonly alerts: AlertService,
     private readonly events: EventsService,
+    private readonly chatter: ChatterService,
   ) {}
 
   onModuleInit() {
@@ -49,11 +54,16 @@ export class WatchService implements OnModuleInit, OnModuleDestroy {
     this.nextSweepAt = new Date(Date.now() + this.intervalMs);
     this.sweepTimer = setInterval(() => void this.sweep(), this.intervalMs);
     this.lockTimer = setInterval(() => void this.checkLockfiles(), 5000);
+    // chatter: new public exploits / discussion, then rescore if anything was found
+    this.chatterTimer = setInterval(async () => {
+      if (await this.chatter.sweep().catch(() => 0)) await this.sweep();
+    }, this.chatterIntervalMs);
   }
 
   onModuleDestroy() {
     clearInterval(this.sweepTimer);
     clearInterval(this.lockTimer);
+    clearInterval(this.chatterTimer);
   }
 
   /** Re-score every open finding with fresh exploit intel. Returns how many scores moved. */
@@ -70,9 +80,10 @@ export class WatchService implements OnModuleInit, OnModuleDestroy {
       this.kevKnown = new Set(kev.keys());
       const ours = open.filter((f) => f.cveId && kev.has(f.cveId) && !f.kevDateAdded).length;
 
+      const chatter = await this.chatter.lookup();
       let moved = 0;
       for (const f of open) {
-        if (await this.rescore(f, kev, epss)) moved++;
+        if (await this.rescore(f, kev, epss, chatter)) moved++;
       }
       this.lastSweepAt = new Date();
       await this.events.emit({
@@ -99,6 +110,7 @@ export class WatchService implements OnModuleInit, OnModuleDestroy {
     f: FindingEntity,
     kev: Map<string, { dateAdded: string; ransomware: boolean }>,
     epss: Map<string, { score: number; percentile: number }>,
+    chatter?: ChatterLookup,
   ): Promise<boolean> {
     const dep: Dependency = {
       name: f.packageName,
@@ -120,6 +132,7 @@ export class WatchService implements OnModuleInit, OnModuleDestroy {
       fixedVersions: { [f.packageName]: f.fixVersion ? [f.fixVersion] : [] },
       kev: k ?? (f.kevDateAdded ? { dateAdded: f.kevDateAdded, ransomware: false } : undefined),
       epss: e ?? (f.epss != null ? { score: f.epss, percentile: f.epssPercentile ?? 0 } : undefined),
+      chatter: chatter?.([f.cveId ?? '', f.vulnId].filter(Boolean)),
     };
     const a = assess(dep, vuln, repoContext(f.repository), f.check ?? undefined);
     const newlyExploited = !!k && !f.kevDateAdded;

@@ -55,6 +55,8 @@ export interface Vulnerability {
   // enrichment
   kev?: { dateAdded: string; ransomware: boolean };
   epss?: { score: number; percentile: number };
+  /** public exploit code / discussion found by the chatter layer */
+  chatter?: import('./chatter/types').ChatterSignal;
 }
 
 export interface RepoContext {

@@ -1,3 +1,4 @@
+import './env'; // first: load .env before anything reads process.env
 import 'reflect-metadata';
 import { Injectable, Logger, Module, OnApplicationBootstrap } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -10,13 +11,14 @@ import { join, resolve } from 'path';
 import { Repository } from 'typeorm';
 import { AlertService } from './app/alert.service';
 import { ApiController } from './app/api.controller';
-import { EventEntity, FindingEntity, HistoryCacheEntity, RepositoryEntity, USE_POSTGRES } from './app/entities';
+import { ChatterCheckEntity, EventEntity, FindingEntity, HistoryCacheEntity, MentionEntity, RepositoryEntity, USE_POSTGRES } from './app/entities';
+import { ChatterService } from './app/chatter.service';
 import { EventsService } from './app/events.service';
 import { ScanService } from './app/scan.service';
 import { WatchService } from './app/watch.service';
 import { HistoryService } from './app/history.service';
 
-const ENTITIES = [RepositoryEntity, FindingEntity, EventEntity, HistoryCacheEntity];
+const ENTITIES = [RepositoryEntity, FindingEntity, EventEntity, HistoryCacheEntity, MentionEntity, ChatterCheckEntity];
 const ROOT = resolve(__dirname, '..');
 
 interface ArgusConfig {
@@ -31,6 +33,8 @@ class Bootstrapper implements OnApplicationBootstrap {
     @InjectRepository(RepositoryEntity) private readonly repos: Repository<RepositoryEntity>,
     private readonly scanner: ScanService,
     private readonly history: HistoryService,
+    private readonly chatter: ChatterService,
+    private readonly watch: WatchService,
   ) {}
 
   async onApplicationBootstrap() {
@@ -47,8 +51,12 @@ class Bootstrapper implements OnApplicationBootstrap {
     if (process.env.SCAN_ON_BOOT !== 'false')
       setTimeout(async () => {
         await this.scanner.scanAll();
-        // then prepare the time machine in the background, so TIME MACHINE opens instantly
-        void this.history.warm(await this.repos.find());
+        // then, in the background: look for public exploits, rescore with them,
+        // and prepare the time machine so TIME MACHINE opens instantly
+        void (async () => {
+          if (await this.chatter.sweep().catch(() => 0)) await this.watch.sweep();
+          await this.history.warm(await this.repos.find());
+        })();
       }, 1500);
   }
 }
@@ -65,7 +73,7 @@ class Bootstrapper implements OnApplicationBootstrap {
     TypeOrmModule.forFeature(ENTITIES),
   ],
   controllers: [ApiController],
-  providers: [ScanService, WatchService, HistoryService, AlertService, EventsService, Bootstrapper],
+  providers: [ScanService, WatchService, HistoryService, ChatterService, AlertService, EventsService, Bootstrapper],
 })
 class AppModule {}
 

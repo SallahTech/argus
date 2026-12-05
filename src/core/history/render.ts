@@ -27,6 +27,7 @@ export function renderHistory(r: HistoryReport): string {
             ? 'same day'
             : `${c.dim}${-t.leadDays} days after KEV${c.reset}`;
     L.push(`  ${id(t).padEnd(18)} ${pkg(t).padEnd(28)} RELEVANT ${t.firstRelevant} → KEV ${t.kevDate}   ${lead}`);
+    if (t.exploitPublished) L.push(`  ${''.padEnd(18)} ${c.dim}public exploit code appeared ${t.exploitPublished}${c.reset}`);
   }
   if (s.medianLeadDays !== null) L.push(`  ${c.bold}median: flagged ${s.medianLeadDays} days before CISA confirmed exploitation${c.reset}`);
 

@@ -23,6 +23,8 @@ import { EventsService } from './events.service';
 import { ScanService } from './scan.service';
 import { WatchService } from './watch.service';
 import { HistoryService } from './history.service';
+import { ChatterService } from './chatter.service';
+import { isCredibleExploit } from '../core/chatter';
 
 /** A "number": all open vulnerabilities for one package@version in one repo. */
 export interface NumberDto {
@@ -63,6 +65,8 @@ export interface NumberDto {
   countermeasure: Countermeasure | null;
   /** in package.json (true), or pulled in by something else */
   direct: boolean;
+  /** credible public exploit code exists for one of its vulnerabilities (chatter layer) */
+  publicExploit: { since: string; url: string; title: string; source: string } | null;
 }
 
 function numberId(repoId: string, pkgKey: string) {
@@ -82,6 +86,7 @@ export class ApiController {
     private readonly events: EventsService,
     private readonly watch: WatchService,
     private readonly history: HistoryService,
+    private readonly chatter: ChatterService,
   ) {}
 
   // ---------- repos ----------
@@ -124,6 +129,14 @@ export class ApiController {
     if (!repo) throw new NotFoundException();
     void this.scanner.scanOne(repo);
     return { started: true };
+  }
+
+  /** Look for public exploits and discussion now, then rescore. */
+  @Post('chatter/sweep')
+  async chatterSweep() {
+    const found = await this.chatter.sweep();
+    if (found) await this.watch.sweep();
+    return { found };
   }
 
   /** Pull fresh KEV + EPSS now and rescore, without a rescan. */
@@ -201,8 +214,13 @@ export class ApiController {
       if (e.type === 'NEW_NUMBER' && Math.abs(new Date(e.at).getTime() - new Date(n.firstSeenAt).getTime()) < 60_000) continue;
       timeline.push({ at: new Date(e.at).toISOString(), kind: e.type, text: e.message, level: e.level });
     }
+    const ids = n.findings.flatMap((f) => [f.cveId, f.vulnId].filter((x): x is string => !!x));
+    const chatter = await this.chatter.forIds(ids);
+    const firstExploit = chatter.filter(isCredibleExploit).sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+    if (firstExploit)
+      timeline.push({ at: firstExploit.createdAt, kind: 'EXPLOIT_PUBLISHED', text: `${firstExploit.query}: public exploit on ${firstExploit.source} (${firstExploit.title})`, level: 'CRITICAL' });
     timeline.sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
-    return { ...n, timeline };
+    return { ...n, timeline, chatter };
   }
 
   // ---------- live feed ----------
@@ -221,6 +239,7 @@ export class ApiController {
 
   private async allNumbers(): Promise<NumberDto[]> {
     const open = await this.findings.find({ where: { status: 'open' } });
+    const chatter = await this.chatter.lookup();
     const groups = new Map<string, NumberDto>();
     for (const f of open) {
       const pkgKey = `${f.packageName}@${f.packageVersion}`;
@@ -245,6 +264,7 @@ export class ApiController {
           lockfileFormat: f.repository.lockfileFormat ?? null,
           countermeasure: null,
           direct: f.exposure?.direct ?? f.path.length <= 1,
+          publicExploit: null,
         };
         groups.set(id, n);
       }
@@ -266,6 +286,8 @@ export class ApiController {
         scoreHistory: f.scoreHistory,
       });
       if (f.check?.status !== 'unused') n.notExploitable = false;
+      const pe = chatter([f.cveId ?? '', f.vulnId].filter(Boolean))?.publicExploit;
+      if (pe && (!n.publicExploit || pe.since < n.publicExploit.since)) n.publicExploit = pe;
       if (f.score > n.score) n.score = f.score;
       if (LEVEL_RANK[f.level] > LEVEL_RANK[n.level]) n.level = f.level;
       if (new Date(f.firstSeenAt).toISOString() < n.firstSeenAt) n.firstSeenAt = new Date(f.firstSeenAt).toISOString();

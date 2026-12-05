@@ -284,3 +284,13 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .tm-row:hover { background: rgba(255,255,255,.03); }
 .tm-lead { color: var(--yellow); font-weight: 700; }
 .loading { position: relative; overflow: hidden; flex: 1; display: grid; place-items: center; text-align: center; color: var(--muted); letter-spacing: .25em; line-height: 2; }
+
+/* ---------- chatter ---------- */
+.mention { border-left: 2px solid var(--line); padding: 4px 0 6px 10px; display: flex; flex-direction: column; gap: 3px; }
+.mention-sus { border-left-color: var(--red); opacity: .8; }
+.mention-head { display: flex; gap: 8px; align-items: center; }
+.mention-title { color: var(--white); text-decoration: none; word-break: break-word; }
+.mention-title:hover { text-decoration: underline; }
+.mention-reason { color: #bdbdbd; font-size: 11px; line-height: 1.5; }
+.link.inline-left { padding: 2px 0; align-self: flex-start; }
+.tick-poc { background: transparent; border: 1px solid var(--red); width: 6px; height: 6px; top: 12px; margin-left: -3px; transform: rotate(45deg); }

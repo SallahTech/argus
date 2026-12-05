@@ -30,12 +30,15 @@ export async function inventory(repoPath: string): Promise<Dependency[]> {
 
 /** inventory -> OSV -> KEV + EPSS -> score. */
 export type ProgressFn = (step: string, detail: string) => void;
+/** chatter signal per vulnerability id (CVE or GHSA), from the chatter layer's store */
+export type ChatterLookup = (ids: string[]) => import('./chatter/types').ChatterSignal | undefined;
 
 export async function scanRepo(
   repoPath: string,
   repo: RepoContext,
   f: FetchFn = fetch,
   onProgress: ProgressFn = () => {},
+  chatter?: ChatterLookup,
 ): Promise<ScanResult> {
   const { lockfile, sources, dependencies } = await inventoryWithLockfile(repoPath);
   const direct = dependencies.filter((d) => d.direct).length;
@@ -49,6 +52,7 @@ export async function scanRepo(
   const cves = [...vulns.values()].flatMap((v) => v.cveIds);
   const [kev, epss] = await Promise.all([fetchKev(f), cves.length ? fetchEpss(cves, f) : new Map()]);
   enrich(vulns.values(), kev, epss);
+  if (chatter) for (const v of vulns.values()) v.chatter = chatter([...v.cveIds, v.id]);
   const inKev = [...vulns.values()].filter((v) => v.kev).length;
   onProgress('intel', `CISA KEV: ${kev.size} exploited CVEs, ${inKev} here · EPSS: ${epss.size} scored`);
 
