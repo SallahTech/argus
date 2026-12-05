@@ -12,10 +12,28 @@ const KINDS: MentionKind[] = ['exploit', 'analysis', 'news', 'noise'];
 
 // ------------------------------------------------------------------ rules
 
-const AGGREGATOR = /\b(trickest|cve[-_]?(db|list|feed|mirror|monitor|tracker|database)|nvd|awesome|collection|poc[-_]?in[-_]?github|nuclei[-_]?templates|vulnerability[-_]?feed|daily|weekly)\b/i;
+const AGGREGATOR = /\b(benchmark|dataset|corpus|test[-_]?suite|trickest|cve[-_]?(db|list|feed|mirror|monitor|tracker|database)|nvd|awesome|collection|poc[-_]?in[-_]?github|nuclei[-_]?templates|vulnerability[-_]?feed|daily|weekly)\b/i;
 const EXPLOIT = /\b(poc|exploit|rce|proof[-\s]?of[-\s]?concept|weaponi[sz]ed|reproduc(e|er|tion))\b/i;
 const SCANNER = /\b(scanner|checker|detect(or|ion)?|nuclei|template|rule|sigma|yara|mitigation|patch(ed|er)?)\b/i;
 const ANALYSIS = /\b(analysis|deep[-\s]?dive|write[-\s]?up|root[-\s]?cause|how (we|i)|exploiting|internals|post[-\s]?mortem|breakdown)\b/i;
+
+/**
+ * Repos that collect CVEs by the thousand (benchmarks, datasets, PoC indexes, advisory mirrors).
+ * They name every CVE in a repo title or path, which looks like a PoC to keyword rules and to an LLM alike.
+ */
+const KNOWN_COLLECTIONS = /^(ossf-cve-benchmark|trickest|nomi-sec|cveproject|github|advisories|projectdiscovery|0xMarcio)\b/i;
+
+/** A mention from a known CVE collection: always noise, whoever triaged it (applies to stored mentions too). */
+export function fromKnownCollection(m: Pick<Mention, 'source' | 'title'>): boolean {
+  return m.source === 'github' && KNOWN_COLLECTIONS.test(m.title.split('/')[0] ?? '');
+}
+
+const COLLECTION: Triage = { kind: 'noise', confidence: 0.95, suspicious: false, reason: 'CVE benchmark, dataset or index, not an exploit for this vulnerability', by: 'rules' };
+
+/** Final say over any triage, Claude's included. */
+export function settle<T extends Mention & { triage: Triage }>(m: T): T {
+  return fromKnownCollection(m) ? { ...m, triage: COLLECTION } : m;
+}
 
 /** No LLM: keyword rules. Deliberately conservative: an "exploit" needs both the id and exploit wording. */
 export function ruleTriage(m: Mention, ctx: TriageContext): Triage {
@@ -49,7 +67,7 @@ Classify each mention:
 - exploit: working exploit or proof-of-concept code for THIS vulnerability is published (usually a GitHub repo)
 - analysis: technical write-up, root-cause analysis, detection/scanner rules, mitigation guidance
 - news: news, announcements, short discussion
-- noise: unrelated, a generic CVE list/feed/mirror, or only mentions the id in passing
+- noise: unrelated, a generic CVE list/feed/mirror, a benchmark or dataset of many CVEs (e.g. ossf-cve-benchmark), or only mentions the id in passing
 
 Set suspicious=true when an "exploit" looks fake or like malware bait (brand-new account, no code described,
 asks to download binaries or archives, password-protected zips, too-good-to-be-true claims).
@@ -142,10 +160,10 @@ export async function triage(
 ): Promise<TriagedMention[]> {
   if (opts.apiKey) {
     try {
-      return await claudeTriage(mentions, ctx, opts as ClaudeOptions);
+      return (await claudeTriage(mentions, ctx, opts as ClaudeOptions)).map(settle);
     } catch (e) {
       opts.onError?.(e as Error);
     }
   }
-  return mentions.map((m) => ({ ...m, triage: ruleTriage(m, ctx) }));
+  return mentions.map((m) => settle({ ...m, triage: ruleTriage(m, ctx) }));
 }
