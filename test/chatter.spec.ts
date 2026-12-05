@@ -31,6 +31,36 @@ describe('collectors', () => {
     expect(m[2].text).toBe('Patch now: #CVE20264926 in path-to-regexp'); // html stripped
     expect(errors).toEqual(['reddit']);
   });
+
+  it('a source failing while a slower one is still running is not an unhandled rejection', async () => {
+    // the Railway crash: Reddit answered 403 fast while GitHub was still searching
+    const unhandled: unknown[] = [];
+    const listen = (e: unknown) => unhandled.push(e);
+    process.on('unhandledRejection', listen);
+    const slow = (async (url: string) => {
+      if (url.includes('reddit.com')) throw new Error('GET www.reddit.com -> 403');
+      await new Promise((r) => setTimeout(r, 50));
+      return feeds(url);
+    }) as typeof fetch;
+    const errors: string[] = [];
+    try {
+      const m = await collectMentions('CVE-2026-4926', { fetch: slow, onError: (s) => errors.push(s) });
+      await new Promise((r) => setImmediate(r));
+      expect(m).toHaveLength(3);
+      expect(errors).toEqual(['reddit']);
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', listen);
+    }
+  });
+
+  it('does not call a skipped source', async () => {
+    const calls: string[] = [];
+    const spy = (async (url: string) => (calls.push(url), feeds(url))) as typeof fetch;
+    const m = await collectMentions('CVE-2026-4926', { fetch: spy, skip: new Set(['reddit']) });
+    expect(calls.some((u) => u.includes('reddit.com'))).toBe(false);
+    expect(m).toHaveLength(3);
+  });
 });
 
 describe('rule triage', () => {

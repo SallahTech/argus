@@ -66,7 +66,7 @@ class Bootstrapper implements OnApplicationBootstrap {
         void (async () => {
           if (await this.chatter.sweep().catch(() => 0)) await this.watch.sweep();
           await this.history.warm(await this.repos.find());
-        })();
+        })().catch((e) => this.log.error(`boot follow-up failed: ${(e as Error).message}`));
       }, 1500);
   }
 }
@@ -86,6 +86,9 @@ class Bootstrapper implements OnApplicationBootstrap {
   providers: [ScanService, WatchService, HistoryService, ChatterService, SyncService, AlertService, EventsService, Bootstrapper, { provide: APP_GUARD, useClass: ReadonlyGuard }],
 })
 class AppModule {}
+
+// Argus is a long-running watcher: a stray rejected promise should be logged, not take the whole Machine down
+process.on('unhandledRejection', (e) => new Logger('Argus').error(`unhandled: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`));
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);

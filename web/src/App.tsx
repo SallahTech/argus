@@ -104,6 +104,9 @@ export default function App() {
 
   useEffect(() => {
     void refresh(repoId);
+    // the live feed drives updates; this is the safety net if it ever goes quiet
+    const t = setInterval(() => void refresh(repoId), 30_000);
+    return () => clearInterval(t);
   }, [repoId, refresh]);
 
   // live feed: initial history, then server-sent events
@@ -121,9 +124,20 @@ export default function App() {
         refreshTimer.current = window.setTimeout(() => setRepoId((r) => (void refresh(r), r)), 400);
       }
     };
-    es.onerror = () => setOffline(true);
-    es.onopen = () => setOffline(false);
-    return () => es.close();
+    // the browser reconnects on its own; only call it OFFLINE if that hasn't worked within a few seconds
+    let lost: number | undefined;
+    es.onerror = () => {
+      clearTimeout(lost);
+      lost = window.setTimeout(() => setOffline(true), 5000);
+    };
+    es.onopen = () => {
+      clearTimeout(lost);
+      setOffline(false);
+    };
+    return () => {
+      clearTimeout(lost);
+      es.close();
+    };
   }, [refresh, loadHistory]);
 
   // reopen the case from the URL after a reload; follow back/forward

@@ -88,6 +88,8 @@ export class ChatterService {
 
       let added = 0;
       let first = true;
+      // a source that refuses us (Reddit blocks most cloud IPs with 403) is skipped for the rest of the sweep
+      const blocked = new Set<string>();
       for (const [query, f] of due) {
         if (!first && this.delayMs > 0) await new Promise((r) => setTimeout(r, this.delayMs));
         first = false;
@@ -97,7 +99,13 @@ export class ChatterService {
 
         const found = await collectMentions(query, {
           githubToken: this.githubToken,
-          onError: (source, e) => this.log.warn(`${query} ${source}: ${e.message}`),
+          skip: blocked,
+          onError: (source, e) => {
+            if (/-> (401|403)\b/.test(e.message)) {
+              blocked.add(source);
+              this.log.warn(`${source} refused access (${e.message}); skipping it until the next sweep`);
+            } else this.log.warn(`${query} ${source}: ${e.message}`);
+          },
         });
         const fresh = found.filter((m) => !known.has(m.id));
         if (fresh.length) {
