@@ -1,0 +1,7 @@
+{
+  "repos": [
+    { "name": "NodeGoat", "git": "https://github.com/OWASP/NodeGoat", "internetFacing": true, "platform": "linux" },
+    { "name": "dvws-node", "git": "https://github.com/snoopysecurity/dvws-node", "internetFacing": true, "platform": "linux" },
+    { "name": "argus", "git": "https://github.com/SallahTech/argus", "internetFacing": true, "platform": "linux" }
+  ]
+}

@@ -19,7 +19,7 @@ function Clock() {
 }
 
 /** Countdown to the next intel sweep: the Machine is always about to look again. */
-function SweepCountdown({ next, onSweep }: { next: string | null | undefined; onSweep: () => void }) {
+function SweepCountdown({ next, onSweep }: { next: string | null | undefined; onSweep?: () => void }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -30,7 +30,7 @@ function SweepCountdown({ next, onSweep }: { next: string | null | undefined; on
   const mm = String(Math.floor(left / 60)).padStart(2, '0');
   const ss = String(left % 60).padStart(2, '0');
   return (
-    <button className="sweep-timer" onClick={onSweep} title="Pull fresh KEV + EPSS now">
+    <button className="sweep-timer" onClick={onSweep} disabled={!onSweep} title={onSweep ? 'Pull fresh KEV + EPSS now' : 'Argus pulls fresh KEV + EPSS on this timer'}>
       <span className="muted small">NEXT INTEL SWEEP</span> <span className={left < 10 ? 'c-yellow' : ''}>{mm}:{ss}</span>
     </button>
   );
@@ -116,7 +116,7 @@ export default function App() {
       const h = historyRef.current;
       if (e.type === 'INTEL' && e.message.startsWith('TIME MACHINE') && viewRef.current === 'history' && h?.report)
         void loadHistory(h.repoId, false, true);
-      if (['SCAN_START', 'SCAN_DONE', 'NEW_NUMBER', 'ESCALATED', 'RESOLVED', 'SCAN_ERROR', 'INTEL', 'SCORE_CHANGED', 'LOCKFILE', 'CHATTER'].includes(e.type)) {
+      if (['SCAN_START', 'SCAN_DONE', 'NEW_NUMBER', 'ESCALATED', 'RESOLVED', 'SCAN_ERROR', 'INTEL', 'SCORE_CHANGED', 'LOCKFILE', 'CHATTER', 'SYNC'].includes(e.type)) {
         clearTimeout(refreshTimer.current);
         refreshTimer.current = window.setTimeout(() => setRepoId((r) => (void refresh(r), r)), 400);
       }
@@ -222,6 +222,11 @@ export default function App() {
           </svg>
           <span>ARGUS</span>
           <span className={`status s-${status.toLowerCase()}`}>{status}</span>
+          {overview?.readonly && (
+            <a className="demo-pill" href="https://github.com/SallahTech/argus" target="_blank" rel="noreferrer" title="A live, read-only Argus watching public open-source repos">
+              PUBLIC DEMO · SOURCE ↗
+            </a>
+          )}
         </div>
         <div className="stats">
           <Stat label="ASSETS" value={t?.packages} />
@@ -231,11 +236,15 @@ export default function App() {
           <Stat label="THREATS" value={t?.critical} cls="c-red" />
         </div>
         <div className="top-right">
-          <SweepCountdown next={overview?.watch?.nextSweepAt} onSweep={() => void api.sweep()} />
+          <SweepCountdown next={overview?.watch?.nextSweepAt} onSweep={overview?.readonly ? undefined : () => void api.sweep()} />
           <Clock />
-          <button className="btn" disabled={overview?.scanning} onClick={() => void api.scan()}>
-            {overview?.scanning ? 'SCANNING…' : 'SCAN NOW'}
-          </button>
+          {overview?.readonly ? (
+            overview.scanning && <span className="btn ghost">SCANNING…</span>
+          ) : (
+            <button className="btn" disabled={overview?.scanning} onClick={() => void api.scan()}>
+              {overview?.scanning ? 'SCANNING…' : 'SCAN NOW'}
+            </button>
+          )}
         </div>
       </header>
 
@@ -255,7 +264,13 @@ export default function App() {
         <section className="panel view">
           <header className="panel-head">
             <span>
-              MACHINE VIEW {repo && <span className="muted">// {repo.name}{repo.internetFacing ? ' · internet-facing' : ''}</span>}
+              MACHINE VIEW{' '}
+              {repo && (
+                <span className="muted">
+                  // {repo.url ? <a className="repo-link" href={repo.url} target="_blank" rel="noreferrer">{repo.name} ↗</a> : repo.name}
+                  {repo.internetFacing ? ' · internet-facing' : ''}
+                </span>
+              )}
               <span className="mode">
                 <button className={view === 'live' ? 'on' : ''} onClick={() => switchView('live')}>
                   LIVE
@@ -300,7 +315,7 @@ export default function App() {
         </section>
 
         {report ? (
-          <TimeMachinePanel report={report} index={Math.min(frame, report.frames.length - 1)} onJump={jumpTo} onRefresh={() => repoId && void loadHistory(repoId, true)} />
+          <TimeMachinePanel report={report} index={Math.min(frame, report.frames.length - 1)} onJump={jumpTo} onRefresh={overview?.readonly ? undefined : () => repoId && void loadHistory(repoId, true)} />
         ) : (
           <NumbersPanel
             numbers={numbers}

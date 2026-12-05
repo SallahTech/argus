@@ -5,8 +5,7 @@ import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { ScheduleModule } from '@nestjs/schedule';
 import { InjectRepository, TypeOrmModule } from '@nestjs/typeorm';
-import { existsSync, readFileSync } from 'fs';
-import { homedir } from 'os';
+import { existsSync } from 'fs';
 import { join, resolve } from 'path';
 import { Repository } from 'typeorm';
 import { AlertService } from './app/alert.service';
@@ -17,15 +16,17 @@ import { EventsService } from './app/events.service';
 import { ScanService } from './app/scan.service';
 import { WatchService } from './app/watch.service';
 import { HistoryService } from './app/history.service';
+import { SyncService } from './app/sync.service';
+import { loadConfig, resolveRepo } from './app/config';
+import { READONLY, ReadonlyGuard } from './app/readonly.guard';
+import { APP_GUARD } from '@nestjs/core';
 
 const ENTITIES = [RepositoryEntity, FindingEntity, EventEntity, HistoryCacheEntity, MentionEntity, ChatterCheckEntity];
 const ROOT = resolve(__dirname, '..');
+/** where Argus keeps its own clones of `git` repos */
+const WORKDIR = resolve(ROOT, process.env.ARGUS_WORKDIR ?? '.argus-repos');
 
-interface ArgusConfig {
-  repos: { name: string; path: string; internetFacing?: boolean; platform?: 'linux' | 'windows' | 'macos' }[];
-}
-
-/** Registers repos from argus.config.json and starts the first scan on boot. */
+/** Registers repos from the config, clones the remote ones, and starts the first scan on boot. */
 @Injectable()
 class Bootstrapper implements OnApplicationBootstrap {
   private readonly log = new Logger('Argus');
@@ -35,21 +36,30 @@ class Bootstrapper implements OnApplicationBootstrap {
     private readonly history: HistoryService,
     private readonly chatter: ChatterService,
     private readonly watch: WatchService,
+    private readonly sync: SyncService,
   ) {}
 
   async onApplicationBootstrap() {
-    const file = process.env.ARGUS_CONFIG ?? join(ROOT, 'argus.config.json');
-    if (existsSync(file)) {
-      const cfg: ArgusConfig = JSON.parse(readFileSync(file, 'utf8'));
-      for (const r of cfg.repos ?? []) {
-        const path = r.path.replace(/^~(?=$|\/)/, homedir());
+    const loaded = loadConfig(ROOT);
+    if (loaded) {
+      const wanted = loaded.config.repos ?? [];
+      for (const r of wanted.map((r) => resolveRepo(r, WORKDIR))) {
         const existing = await this.repos.findOneBy({ name: r.name });
-        await this.repos.save({ ...(existing ?? {}), name: r.name, path, internetFacing: !!r.internetFacing, platform: r.platform ?? null });
+        await this.repos.save({ ...(existing ?? {}), ...r });
       }
-      this.log.log(`watching ${cfg.repos?.length ?? 0} repos from ${file}`);
+      // a cloned repo that left the config goes away with its findings; local ones you added by hand stay
+      const names = new Set(wanted.map((r) => r.name));
+      for (const gone of (await this.repos.find()).filter((r) => r.remote && !names.has(r.name))) {
+        await this.repos.remove(gone);
+        this.log.log(`stopped watching ${gone.name} (no longer in the config)`);
+      }
+      this.log.log(`watching ${wanted.length} repos from ${loaded.source}`);
     }
+    if (READONLY) this.log.log(`read-only demo mode${process.env.ARGUS_ADMIN_TOKEN ? ' (admin token set)' : ''}`);
     if (process.env.SCAN_ON_BOOT !== 'false')
       setTimeout(async () => {
+        // clone or pull first; the scan right after covers whatever moved
+        await this.sync.syncAll(false);
         await this.scanner.scanAll();
         // then, in the background: look for public exploits, rescore with them,
         // and prepare the time machine so TIME MACHINE opens instantly
@@ -73,7 +83,7 @@ class Bootstrapper implements OnApplicationBootstrap {
     TypeOrmModule.forFeature(ENTITIES),
   ],
   controllers: [ApiController],
-  providers: [ScanService, WatchService, HistoryService, ChatterService, AlertService, EventsService, Bootstrapper],
+  providers: [ScanService, WatchService, HistoryService, ChatterService, SyncService, AlertService, EventsService, Bootstrapper, { provide: APP_GUARD, useClass: ReadonlyGuard }],
 })
 class AppModule {}
 
