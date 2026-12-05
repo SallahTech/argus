@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { fmtDateTime, fmtTime } from './time';
-import type { ArgusEvent, CaseFile, FeatureCheck, Level, ThreatNumber } from './api';
+import type { ArgusEvent, CaseFile, FeatureCheck, Level, Mention, ThreatNumber } from './api';
 
 const cls = (level: Level | null | undefined) => (level === 'CRITICAL' ? 'c-red' : level === 'RELEVANT' ? 'c-yellow' : 'c-white');
 
@@ -52,6 +52,7 @@ export function NumbersPanel({ numbers, showQuiet, onToggleQuiet, onSelect, sele
             </div>
             <div className="number-meta">
               <span className={`pill ${cls(n.level)}`}>{n.level}</span>
+              {n.publicExploit && <span className="pill c-red">PUBLIC EXPLOIT</span>}
               {n.notExploitable && <span className="pill pill-safe">NOT EXPLOITABLE</span>}
               <span className="muted">
                 {n.findings.length} vuln{n.findings.length > 1 ? 's' : ''}
@@ -118,6 +119,49 @@ function FeatureChecks({ file }: { file: CaseFile }) {
         </div>
       ))}
       {unchecked > 0 && <div className="muted small">{unchecked} other vulnerabilit{unchecked > 1 ? 'ies' : 'y'}: no feature rule, scored on reachability</div>}
+    </div>
+  );
+}
+
+const SOURCE: Record<Mention['source'], string> = { github: 'GitHub', hackernews: 'Hacker News', reddit: 'Reddit', mastodon: 'Mastodon' };
+const KIND_CLASS: Record<Mention['triage']['kind'], string> = { exploit: 'c-red', analysis: 'c-yellow', news: 'c-white', noise: 'muted' };
+
+/** What the internet says: public exploits first. Links are untrusted, shown as data. */
+function Chatter({ mentions }: { mentions: Mention[] }) {
+  const [showNoise, setShowNoise] = useState(false);
+  if (!mentions.length) return null;
+  const noise = mentions.filter((m) => m.triage.kind === 'noise');
+  const shown = showNoise ? mentions : mentions.filter((m) => m.triage.kind !== 'noise');
+  const byClaude = mentions.some((m) => m.triage.by === 'claude');
+  return (
+    <div className="block">
+      <div className="muted small">
+        CHATTER · {mentions.length - noise.length} mention{mentions.length - noise.length === 1 ? '' : 's'} · triaged by {byClaude ? 'Claude' : 'rules'}
+      </div>
+      {shown.map((m) => (
+        <div key={m.id + m.query} className={`mention ${m.triage.suspicious ? 'mention-sus' : ''}`}>
+          <div className="mention-head">
+            <span className={`pill ${KIND_CLASS[m.triage.kind]}`}>{m.triage.kind.toUpperCase()}</span>
+            <span className="muted small">
+              {SOURCE[m.source]} · {m.createdAt.slice(0, 10)}
+              {m.popularity > 0 && ` · ${m.source === 'github' ? '★' : '▲'} ${m.popularity}`}
+            </span>
+          </div>
+          <a className="mention-title" href={m.url} target="_blank" rel="noopener noreferrer nofollow">
+            {m.title}
+          </a>
+          <div className="mention-reason">
+            {m.triage.suspicious && <span className="c-red">looks like bait, don't run it · </span>}
+            {m.triage.reason}
+          </div>
+        </div>
+      ))}
+      {noise.length > 0 && (
+        <button className="link inline-left" onClick={() => setShowNoise((x) => !x)}>
+          {showNoise ? 'hide noise' : `show ${noise.length} noise`}
+        </button>
+      )}
+      {mentions.some((m) => m.triage.kind === 'exploit') && <div className="muted small">Never run exploit code from these links on a machine you care about.</div>}
     </div>
   );
 }
@@ -211,6 +255,8 @@ export function CaseFilePanel({ file, onClose }: { file: CaseFile; onClose: () =
 
         <FeatureChecks file={file} />
 
+        <Chatter mentions={file.chatter ?? []} />
+
         <div className="block">
           <div className="muted small">VULNERABILITIES ({file.findings.length})</div>
           {file.findings.map((f) => (
@@ -233,7 +279,7 @@ export function CaseFilePanel({ file, onClose }: { file: CaseFile; onClose: () =
           <ol className="timeline">
             {file.timeline.map((t, i) => (
               <li key={i} className={cls(t.level ?? null)}>
-                <span className="t-at">{t.kind === 'DISCLOSED' || t.kind === 'EXPLOITED' ? t.at.slice(0, 10) : fmtDateTime(t.at)}</span>
+                <span className="t-at">{['DISCLOSED', 'EXPLOITED', 'EXPLOIT_PUBLISHED'].includes(t.kind) ? t.at.slice(0, 10) : fmtDateTime(t.at)}</span>
                 <span className="t-kind">{t.kind.replace('_', ' ')}</span>
                 <span className="t-text">{t.text}</span>
               </li>

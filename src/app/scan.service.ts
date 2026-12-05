@@ -9,6 +9,7 @@ import { AlertService } from './alert.service';
 import { FindingEntity, RepositoryEntity } from './entities';
 import { EventsService } from './events.service';
 import { repoContext } from './repo-context';
+import { ChatterService } from './chatter.service';
 
 @Injectable()
 export class ScanService {
@@ -21,6 +22,7 @@ export class ScanService {
     @InjectRepository(FindingEntity) private readonly findings: Repository<FindingEntity>,
     private readonly alerts: AlertService,
     private readonly events: EventsService,
+    private readonly chatter: ChatterService,
   ) {}
 
   get isRunning() {
@@ -62,8 +64,12 @@ export class ScanService {
     await this.events.emit({ ...base, type: 'SCAN_START', message: `Observing ${repo.name}` });
     let result;
     try {
-      result = await scanRepo(repo.path, repoContext(repo), fetch, (step, detail) =>
-        void this.events.emit({ ...base, type: 'SCAN_STEP', message: `${step.toUpperCase()} ${detail}` }),
+      result = await scanRepo(
+        repo.path,
+        repoContext(repo),
+        fetch,
+        (step, detail) => void this.events.emit({ ...base, type: 'SCAN_STEP', message: `${step.toUpperCase()} ${detail}` }),
+        await this.chatter.lookup(),
       );
     } catch (e) {
       const message = (e as Error).message;

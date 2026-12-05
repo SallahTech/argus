@@ -7,7 +7,7 @@ import { fmtDateTime } from './time';
 /** history dates are calendar days (YYYY-MM-DD): shown as they are, no time zone shifting */
 const fmt = (d: string) => d;
 
-const NOTE_ORDER = ['exploited', 'critical', 'relevant', 'resolved', 'lockfile'] as const;
+const NOTE_ORDER = ['exploited', 'poc', 'critical', 'relevant', 'resolved', 'lockfile'] as const;
 const tickKind = (f: HistoryFrame) => NOTE_ORDER.find((k) => f.notes.some((n) => n.kind === k));
 
 /** Time-proportional track: frames sit where their date is, ticks mark what happened. */
@@ -101,7 +101,7 @@ export function Scrubber({
   );
 }
 
-const NOTE_CLASS: Record<string, string> = { exploited: 'c-red', critical: 'c-red', relevant: 'c-yellow', resolved: 'c-white', lockfile: 'muted' };
+const NOTE_CLASS: Record<string, string> = { exploited: 'c-red', poc: 'c-red', critical: 'c-red', relevant: 'c-yellow', resolved: 'c-white', lockfile: 'muted' };
 
 export function TimeMachinePanel({
   report,
@@ -151,7 +151,7 @@ export function TimeMachinePanel({
           {frame.notes.length ? (
             frame.notes.map((n, i) => (
               <div key={i} className={`tm-note ${NOTE_CLASS[n.kind]}`}>
-                <span className="t-kind">{n.kind.toUpperCase()}</span> {n.text}
+                <span className="t-kind">{n.kind === 'poc' ? 'EXPLOIT' : n.kind.toUpperCase()}</span> {n.text}
               </div>
             ))
           ) : (
@@ -171,6 +171,7 @@ export function TimeMachinePanel({
                 {f.cveId ?? f.vulnId} <span className="muted">{f.name}@{f.version}</span>
                 <div className="muted small">
                   relevant {f.firstRelevant} → KEV {f.kevDate}
+                  {f.exploitPublished && ` · public exploit ${f.exploitPublished}`}
                 </div>
               </span>
             </button>

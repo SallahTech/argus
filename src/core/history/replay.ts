@@ -3,6 +3,7 @@ import { buildGraph, ThreatGraph } from '../graph';
 import { groupFindings, LEVEL_RANK } from '../group';
 import { Finding } from '../pipeline';
 import { checkFeature } from '../features';
+import { isCredibleExploit, signalAt, TriagedMention } from '../chatter';
 import { applyReachability, countImports, indexSources } from '../reachability';
 import { assess, THRESHOLDS } from '../scoring';
 import { Dependency, FetchFn, RepoContext, ThreatLevel, Vulnerability } from '../types';
@@ -20,6 +21,8 @@ export interface HistoryFinding {
   published: string | null;
   /** when CISA confirmed exploitation in the wild */
   kevDate: string | null;
+  /** when credible public exploit code first appeared (chatter layer) */
+  exploitPublished: string | null;
   /** when this version was first / last in your lockfile */
   installedFrom: string;
   /** first day it was gone again (you upgraded), null = still installed */
@@ -41,7 +44,7 @@ export interface HistoryFrame {
   graph: ThreatGraph;
   counts: { relevant: number; critical: number; watched: number };
   /** what changed that day, e.g. "multer@2.1.1 became RELEVANT", "lockfile changed" */
-  notes: { kind: 'lockfile' | 'relevant' | 'critical' | 'exploited' | 'resolved'; text: string }[];
+  notes: { kind: 'lockfile' | 'relevant' | 'critical' | 'exploited' | 'poc' | 'resolved'; text: string }[];
 }
 
 export interface HistoryReport {
@@ -83,6 +86,8 @@ export interface ReplayOptions {
   onProgress?: (step: string, detail: string) => void;
   /** also record Machine view frames for the timeline scrubber */
   frames?: boolean;
+  /** stored chatter mentions by vulnerability id: a public exploit counts from the day it appeared */
+  chatter?: Map<string, TriagedMention[]>;
 }
 
 /**
@@ -140,6 +145,15 @@ export async function replayHistory(repoPath: string, repo: RepoContext, opts: R
   // days on which anything could have changed
   const events = new Set<string>([from, to, ...samples, ...states.map((s) => s.date)]);
   for (const v of vulns.values()) if (v.published) events.add(day(v.published));
+  const mentionsFor = (v: Vulnerability) => [...v.cveIds, v.id].flatMap((id) => opts.chatter?.get(id) ?? []);
+  const exploitDay = new Map<string, string>(); // vuln id -> first credible exploit day
+  for (const v of vulns.values()) {
+    const first = mentionsFor(v).filter(isCredibleExploit).map((m) => day(m.createdAt)).sort()[0];
+    if (first) {
+      exploitDay.set(v.id, first);
+      events.add(first);
+    }
+  }
   for (const c of cves) {
     const k = kev.get(c);
     if (k) events.add(k.dateAdded);
@@ -164,7 +178,9 @@ export async function replayHistory(repoPath: string, repo: RepoContext, opts: R
       for (const id of hits.get(`${dep.name}@${dep.version}`) ?? []) {
         const base = vulns.get(id)!;
         if (base.published && day(base.published) > date) continue; // not disclosed yet
-        const v: Vulnerability = { ...base, kev: undefined, epss: undefined };
+        const v: Vulnerability = { ...base, kev: undefined, epss: undefined, chatter: undefined };
+        const ms = mentionsFor(base);
+        if (ms.length) v.chatter = signalAt(ms, `${date}T23:59:59Z`); // only what was posted by the end of that day
         for (const c of base.cveIds) {
           const k = kev.get(c);
           if (k && k.dateAdded <= date && !v.kev) v.kev = k;
@@ -194,6 +210,7 @@ export async function replayHistory(repoPath: string, repo: RepoContext, opts: R
             severity: base.severity,
             published: base.published ? day(base.published) : null,
             kevDate,
+            exploitPublished: (exploitDay.get(id) ?? null) && exploitDay.get(id)! <= to ? exploitDay.get(id)! : null,
             installedFrom: date,
             removedOn: null,
             firstRelevant: null,
@@ -228,9 +245,12 @@ export async function replayHistory(repoPath: string, repo: RepoContext, opts: R
         else if (LEVEL_RANK[lvl] > LEVEL_RANK[before]) notes.push({ kind: 'critical', text: `${k} escalated to ${lvl}` });
       }
       for (const [k] of prevLevels) if (!levels.has(k)) notes.push({ kind: 'resolved', text: `${k} no longer relevant` });
-      for (const f of todays)
-        if (f.vulnerability.kev?.dateAdded === date)
-          notes.push({ kind: 'exploited', text: `${f.vulnerability.cveIds[0] ?? f.vulnerability.id} confirmed exploited (CISA KEV)` });
+      for (const f of todays) {
+        const ref = f.vulnerability.cveIds[0] ?? f.vulnerability.id;
+        if (f.vulnerability.kev?.dateAdded === date) notes.push({ kind: 'exploited', text: `${ref} confirmed exploited (CISA KEV)` });
+        if (exploitDay.get(f.vulnerability.id) === date && !notes.some((n) => n.kind === 'poc' && n.text.startsWith(ref)))
+          notes.push({ kind: 'poc', text: `${ref} public exploit code appeared (${f.vulnerability.chatter?.publicExploit?.source ?? 'chatter'})` });
+      }
 
       const sig = JSON.stringify([graph.nodes.map((n) => [n.id, n.level, n.score]), graph.edges.map((e) => [e.from, e.to, e.level])]);
       if (sig !== lastSig || notes.length || date === to) {

@@ -60,7 +60,18 @@ export function assess(dep: Dependency, vuln: Vulnerability, repo: RepoContext, 
     );
   } else {
     exploit = 0.5;
-    reasons.push('no exploit data yet');
+    reasons.push(vuln.chatter?.publicExploit ? 'no EPSS score yet' : 'no exploit data yet');
+  }
+
+  // 2b. Chatter: public exploit code or a burst of discussion, before CISA confirms anything
+  const chatter = vuln.chatter;
+  if (chatter?.publicExploit) {
+    const where = chatter.publicExploit.source === 'github' ? 'GitHub' : chatter.publicExploit.source;
+    if (!vuln.kev) exploit = Math.max(exploit, 0.85);
+    reasons.push(`public exploit code on ${where} since ${chatter.publicExploit.since.slice(0, 10)}`);
+  } else if (chatter && chatter.recent >= 3 && !vuln.kev) {
+    exploit = Math.min(1, exploit + 0.1);
+    reasons.push(`being discussed: ${chatter.recent} mentions in the last 14 days`);
   }
 
   // 3. Exposure

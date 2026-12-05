@@ -155,3 +155,21 @@ describe('time machine frames', () => {
     expect(r.frames!.at(-1)!.date).toBe('2026-11-26');
   });
 });
+
+describe('time machine with chatter', () => {
+  it('a public exploit counts from the day it was posted, and is marked on the timeline', async () => {
+    const poc = {
+      id: 'github:1', source: 'github' as const, query: 'CVE-2026-0001', url: 'https://github.com/x/poc', title: 'x/CVE-2026-0001-poc', text: 'PoC',
+      author: 'x', createdAt: '2026-02-01T09:00:00Z', popularity: 10,
+      triage: { kind: 'exploit' as const, confidence: 0.9, suspicious: false, reason: 'working PoC', by: 'claude' as const },
+    };
+    const r = await replayHistory(makeRepo(), { name: 'demo', internetFacing: false }, {
+      since: '2026-01-01', until: '2026-11-26', fetch: fakeFeeds, frames: true, chatter: new Map([['CVE-2026-0001', [poc]]]),
+    });
+    const a = r.findings.find((t) => t.name === 'a')!;
+    expect(a.exploitPublished).toBe('2026-02-01');
+    const scoreOn = (d: string) => [...a.timeline].reverse().find((x) => x.date <= d)!.score;
+    expect(scoreOn('2026-02-01')).toBeGreaterThan(scoreOn('2026-01-31')); // jumps the day the PoC appeared
+    expect(r.frames!.find((f) => f.date === '2026-02-01')!.notes).toContainEqual({ kind: 'poc', text: 'CVE-2026-0001 public exploit code appeared (github)' });
+  });
+});

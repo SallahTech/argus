@@ -79,7 +79,8 @@ export type EventType =
   | 'SCORE_CHANGED'
   | 'RESOLVED'
   | 'INTEL'
-  | 'LOCKFILE';
+  | 'LOCKFILE'
+  | 'CHATTER';
 
 /** The live feed. Everything the system notices becomes an event. */
 @Entity('events')
@@ -104,4 +105,31 @@ export class HistoryCacheEntity {
   @Column({ type: DATE }) computedAt!: Date;
   /** the HistoryReport as JSON */
   @Column({ type: 'text' }) report!: string;
+}
+
+/** A public mention of a vulnerability (GitHub, Hacker News, Reddit, Mastodon), triaged once. */
+@Entity('mentions')
+@Index(['query'])
+export class MentionEntity {
+  /** source:native-id|query: the same post can mention several vulnerabilities */
+  @PrimaryColumn() key!: string;
+  @Column() id!: string;
+  @Column() query!: string;
+  @Column({ type: 'varchar' }) source!: 'github' | 'hackernews' | 'reddit' | 'mastodon';
+  @Column({ type: 'text' }) url!: string;
+  @Column({ type: 'text' }) title!: string;
+  @Column({ type: 'text', default: '' }) text!: string;
+  @Column({ type: 'varchar', nullable: true }) author!: string | null;
+  /** when it was posted (ISO) */
+  @Column() createdAt!: string;
+  @Column({ type: 'int', default: 0 }) popularity!: number;
+  @Column({ type: 'simple-json' }) triage!: import('../core/chatter/types').Triage;
+  @CreateDateColumn() foundAt!: Date;
+}
+
+/** When each vulnerability id was last searched, so sources aren't hammered. */
+@Entity('chatter_checks')
+export class ChatterCheckEntity {
+  @PrimaryColumn() query!: string;
+  @Column({ type: DATE }) checkedAt!: Date;
 }
