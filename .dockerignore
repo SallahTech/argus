@@ -1,0 +1,11 @@
+node_modules
+web/node_modules
+dist
+web/dist
+.env
+argus.sqlite
+.argus-repos
+coverage
+.git
+.idea
+.DS_Store

@@ -112,7 +112,7 @@ export function TimeMachinePanel({
   report: HistoryReport;
   index: number;
   onJump: (date: string) => void;
-  onRefresh: () => void;
+  onRefresh?: () => void;
 }) {
   const s = report.summary;
   const frame = report.frames[index];
@@ -124,9 +124,11 @@ export function TimeMachinePanel({
         <span>TIME MACHINE</span>
         <span className="muted small">
           {report.stale ? 'updating… ' : ''}replayed {fmtDateTime(report.computedAt)}
-          <button className="link inline" onClick={onRefresh} title="Replay again with fresh intel" aria-label="Replay again with fresh intel">
-            ↻
-          </button>
+          {onRefresh && (
+            <button className="link inline" onClick={onRefresh} title="Replay again with fresh intel" aria-label="Replay again with fresh intel">
+              ↻
+            </button>
+          )}
         </span>
       </header>
       <div className="case-body">

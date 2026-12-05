@@ -136,6 +136,30 @@ Replays are cached in the database and prepared right after the boot scan, so TI
 
 Nothing from the future leaks into a past day: a CVE disclosed later is invisible before its publish date, and a KEV listing after the replay window is unknown. Reachability and feature checks use your code as it is today.
 
+## Watching repos you don't have checked out
+
+A repo in the config can be a local folder (`path`) or a git URL (`git`). For a URL, Argus keeps its own clone with full history (the time machine needs it) and pulls it every `REPO_SYNC_MIN` minutes (default 15). A pull that changes the lockfile goes through the lockfile watcher; a pull that only changes code triggers a rescan, because imports and reachability may have moved.
+
+```json
+{ "repos": [
+  { "name": "NodeGoat", "git": "https://github.com/OWASP/NodeGoat", "internetFacing": true },
+  { "name": "shop-web", "git": "https://github.com/me/shop", "branch": "main", "subdir": "apps/web" }
+] }
+```
+
+Private GitHub repos work with `GITHUB_TOKEN`. It is sent as a header on each git call and never written to disk. On hosts where you can't add a file, put the whole config in `ARGUS_CONFIG_JSON`.
+
+## Public demo (read-only)
+
+`ARGUS_READONLY=true` turns Argus into something you can share: anyone can look at the Machine view, the case files and the time machine, but every `POST` (scans, sweeps, adding repos) and every forced replay needs `Authorization: Bearer $ARGUS_ADMIN_TOKEN`. The scheduled loops keep running as normal. [deploy/demo.config.json](deploy/demo.config.json) watches OWASP NodeGoat, dvws-node and Argus itself.
+
+### Railway
+
+1. New project, deploy from this GitHub repo. Railway builds the Dockerfile.
+2. Add a Postgres database and give the service `DATABASE_URL=${{Postgres.DATABASE_URL}}`.
+3. Variables: `ARGUS_CONFIG=deploy/demo.config.json`, `ARGUS_READONLY=true`, `ARGUS_ADMIN_TOKEN=<long random string>`, and optionally `ANTHROPIC_API_KEY` and `GITHUB_TOKEN`.
+4. Networking, generate a domain. The first boot clones the repos and scans them; the time machine is ready a minute later.
+
 ## Docker (Postgres)
 
 ```bash
@@ -157,6 +181,7 @@ docker compose up -d --build
 | `POST /api/scan`, `POST /api/repos/:id/scan` | scan now |
 | `POST /api/sweep` | pull fresh KEV + EPSS and rescore now |
 | `POST /api/chatter/sweep` | look for public exploits and discussion now, then rescore |
+| `POST /api/sync` | pull every `git` repo now |
 | `POST /api/repos` | register a repo `{name, path, internetFacing}` |
 
 ## Layout
@@ -172,6 +197,7 @@ src/core/     the engine, shared by the CLI and the server (no framework code)
   group.ts         findings -> one "number" per package
   history/         time machine: lockfile git history replayed against past intel
   graph.ts         the Machine view graph
+  remote.ts        clone and pull repos Argus watches by URL
 src/app/      NestJS: entities, scanner, event feed, API, Telegram
 web/          the Machine view (React + Vite)
 ```
@@ -186,4 +212,5 @@ web/          the Machine view (React + Vite)
 - [x] Chatter layer: public exploits on GitHub, HN, Reddit, Mastodon, triaged by Claude
 - [x] Time machine: lead time before KEV, time to fix (`argus history`)
 - [x] Timeline scrubber in the Machine view
+- [x] Watch repos by git URL, read-only public demo, Railway deploy
 - [ ] **Admin mode:** open the upgrade PR automatically

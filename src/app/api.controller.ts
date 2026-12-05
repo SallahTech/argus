@@ -8,6 +8,7 @@ import {
   Param,
   Post,
   Query,
+  Req,
   Sse,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -25,6 +26,9 @@ import { WatchService } from './watch.service';
 import { HistoryService } from './history.service';
 import { ChatterService } from './chatter.service';
 import { isCredibleExploit } from '../core/chatter';
+import { publicUrl } from '../core/remote';
+import { canWrite, HttpRequest, READONLY } from './readonly.guard';
+import { SyncService } from './sync.service';
 
 /** A "number": all open vulnerabilities for one package@version in one repo. */
 export interface NumberDto {
@@ -87,6 +91,7 @@ export class ApiController {
     private readonly watch: WatchService,
     private readonly history: HistoryService,
     private readonly chatter: ChatterService,
+    private readonly sync: SyncService,
   ) {}
 
   // ---------- repos ----------
@@ -100,8 +105,18 @@ export class ApiController {
   }
 
   @Get('repos')
-  listRepos() {
-    return this.repos.find({ order: { name: 'ASC' }, select: ['id', 'name', 'path', 'internetFacing', 'packageCount', 'reachableCount', 'lastScannedAt'] });
+  async listRepos() {
+    const repos = await this.repos.find({ order: { name: 'ASC' } });
+    return repos.map((r) => ({
+      id: r.id,
+      name: r.name,
+      path: r.path,
+      url: r.remote ? publicUrl(r.remote.url) : null,
+      internetFacing: r.internetFacing,
+      packageCount: r.packageCount,
+      reachableCount: r.reachableCount,
+      lastScannedAt: r.lastScannedAt,
+    }));
   }
 
   @Get('repos/:id/graph')
@@ -113,11 +128,12 @@ export class ApiController {
 
   /** Time machine for one repo: summary, per-CVE history and Machine view frames. ?since=YYYY-MM-DD&refresh=1 */
   @Get('repos/:id/history')
-  async repoHistory(@Param('id') id: string, @Query('since') since?: string, @Query('refresh') refresh?: string) {
+  async repoHistory(@Req() req: HttpRequest, @Param('id') id: string, @Query('since') since?: string, @Query('refresh') refresh?: string) {
     const repo = await this.repos.findOneBy({ id });
     if (!repo) throw new NotFoundException();
     try {
-      return await this.history.get(repo, { since, refresh: refresh === '1' });
+      // a forced replay is real work: in the public demo only the admin can ask for one
+      return await this.history.get(repo, { since, refresh: refresh === '1' && canWrite(req) });
     } catch (e) {
       throw new BadRequestException((e as Error).message);
     }
@@ -145,6 +161,12 @@ export class ApiController {
     return { moved: await this.watch.sweep() };
   }
 
+  /** Pull every remote repo now; code-only changes are rescanned, lockfile changes go through the watcher. */
+  @Post('sync')
+  async syncNow() {
+    return { moved: await this.sync.syncAll() };
+  }
+
   @Post('scan')
   scanAll() {
     void this.scanner.scanAll();
@@ -160,6 +182,7 @@ export class ApiController {
     const count = (level: ThreatLevel, repoId?: string) =>
       numbers.filter((n) => n.level === level && (!repoId || n.repoId === repoId)).length;
     return {
+      readonly: READONLY,
       scanning: this.scanner.isRunning,
       watch: {
         intervalSec: this.watch.intervalMs / 1000,
@@ -177,6 +200,7 @@ export class ApiController {
       repos: repos.map((r) => ({
         id: r.id,
         name: r.name,
+        url: r.remote ? publicUrl(r.remote.url) : null,
         internetFacing: r.internetFacing,
         packageCount: r.packageCount,
         reachableCount: r.reachableCount,

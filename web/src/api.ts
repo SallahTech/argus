@@ -3,6 +3,8 @@ export type Level = 'CRITICAL' | 'RELEVANT' | 'IRRELEVANT';
 export interface RepoSummary {
   id: string;
   name: string;
+  /** the GitHub (or other) URL when Argus keeps its own clone */
+  url: string | null;
   internetFacing: boolean;
   packageCount: number;
   reachableCount: number;
@@ -13,6 +15,8 @@ export interface RepoSummary {
 }
 
 export interface Overview {
+  /** public demo: look, don't touch */
+  readonly: boolean;
   scanning: boolean;
   watch: { intervalSec: number; lastSweepAt: string | null; nextSweepAt: string | null };
   totals: {

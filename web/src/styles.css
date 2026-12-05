@@ -55,7 +55,16 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .top-right { margin-left: auto; display: flex; align-items: center; gap: 16px; }
 .clock { color: var(--muted); }
 .sweep-timer { border: 1px solid var(--line); padding: 5px 10px; font-size: 13px; }
-.sweep-timer:hover { border-color: var(--yellow); }
+.sweep-timer:hover:not(:disabled) { border-color: var(--yellow); }
+.sweep-timer:disabled { cursor: default; color: inherit; }
+.demo-pill {
+  font-size: 10px; letter-spacing: .2em; font-weight: 400; padding: 3px 8px;
+  color: var(--muted); border: 1px dashed var(--line); text-decoration: none; white-space: nowrap;
+}
+.demo-pill:hover { color: var(--yellow); border-color: var(--yellow); }
+.btn.ghost { border-color: var(--line); color: var(--yellow); animation: pulse 1s infinite; }
+.repo-link { color: inherit; text-decoration: none; border-bottom: 1px dotted currentColor; }
+.repo-link:hover { color: var(--white); }
 
 .btn {
   border: 1px solid var(--yellow); color: var(--yellow); padding: 6px 12px; letter-spacing: .15em; font-size: 11px;
@@ -227,7 +236,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 @media (max-width: 560px) {
   .top { padding: 10px 12px; gap: 10px; }
-  .brand { font-size: 14px; letter-spacing: .25em; }
+  .brand { font-size: 14px; letter-spacing: .25em; flex-wrap: wrap; }
+  .demo-pill { letter-spacing: .1em; }
   .sweep-timer .small { display: none; }
   .top-right { margin-left: 0; width: 100%; justify-content: space-between; }
   .tabs { overflow-x: auto; padding: 0 8px; }

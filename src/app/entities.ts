@@ -24,6 +24,8 @@ export class RepositoryEntity {
   @Column({ unique: true }) name!: string;
   /** path to a local checkout */
   @Column() path!: string;
+  /** set when Argus keeps its own clone: where it comes from and where it lives */
+  @Column({ type: 'simple-json', nullable: true }) remote!: { url: string; branch: string | null; checkout: string } | null;
   @Column({ default: false }) internetFacing!: boolean;
   /** linux | windows | macos, from argus.config.json; null = detect from deployment files */
   @Column({ type: 'varchar', nullable: true }) platform!: 'linux' | 'windows' | 'macos' | null;
@@ -80,7 +82,8 @@ export type EventType =
   | 'RESOLVED'
   | 'INTEL'
   | 'LOCKFILE'
-  | 'CHATTER';
+  | 'CHATTER'
+  | 'SYNC';
 
 /** The live feed. Everything the system notices becomes an event. */
 @Entity('events')
