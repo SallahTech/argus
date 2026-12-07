@@ -119,7 +119,7 @@ export default function App() {
       const h = historyRef.current;
       if (e.type === 'INTEL' && e.message.startsWith('TIME MACHINE') && viewRef.current === 'history' && h?.report)
         void loadHistory(h.repoId, false, true);
-      if (['SCAN_START', 'SCAN_DONE', 'NEW_NUMBER', 'ESCALATED', 'RESOLVED', 'SCAN_ERROR', 'INTEL', 'SCORE_CHANGED', 'LOCKFILE', 'CHATTER', 'SYNC'].includes(e.type)) {
+      if (['SCAN_START', 'SCAN_DONE', 'NEW_NUMBER', 'ESCALATED', 'RESOLVED', 'SCAN_ERROR', 'INTEL', 'SCORE_CHANGED', 'LOCKFILE', 'CHATTER', 'SYNC', 'ADMIN'].includes(e.type)) {
         clearTimeout(refreshTimer.current);
         refreshTimer.current = window.setTimeout(() => setRepoId((r) => (void refresh(r), r)), 400);
       }

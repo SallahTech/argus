@@ -126,7 +126,17 @@ node dist/cli.js fix ../your-app cross-spawn --dry-run   # show the change and t
 node dist/cli.js fix ../your-app cross-spawn             # write package.json + lockfile
 ```
 
-Argus plans the change in your package manager's own terms (a version bump, or a pin scoped under the dependency that pulls the package in), applies it to a throwaway copy, and regenerates **only the lockfile**: `npm --package-lock-only`, `pnpm --lockfile-only`, `yarn --mode=update-lockfile`, always with install scripts off and no secrets in the environment. It never runs your code. Then it scans the copy and only calls the fix ready when the target's vulnerabilities are gone and nothing relevant came in with it. Major upgrades are left to a person. Pull requests are next: see [docs/admin-mode.md](docs/admin-mode.md).
+Argus plans the change in your package manager's own terms (a version bump, or a pin scoped under the dependency that pulls the package in), applies it to a throwaway copy, and regenerates **only the lockfile**: `npm --package-lock-only`, `pnpm --lockfile-only`, `yarn --mode=update-lockfile`, always with install scripts off and no secrets in the environment. It never runs your code. Then it scans the copy and only calls the fix ready when the target's vulnerabilities are gone and nothing relevant came in with it. Major upgrades are left to a person.
+
+### Pull requests
+
+With `ARGUS_PR_TOKEN` set (a fine-grained token with **Contents** and **Pull requests** read and write, on the repos Argus may touch), the server turns a case into a PR: it branches from the default branch in a separate worktree (the checkout it scans is never touched), proves the fix there, pushes `argus/fix-<package>` and opens the PR with the case file as its description. A second run updates the same PR. Open PRs are checked every `PR_POLL_MIN` minutes, and merges show up in the feed and the case timeline.
+
+```bash
+curl -X POST https://argus.example.com/api/numbers/<case-id>/fix -H "Authorization: Bearer $ARGUS_ADMIN_TOKEN"
+```
+
+Next: a button in the case file, and autopilot. See [docs/admin-mode.md](docs/admin-mode.md).
 
 ## Time machine
 
@@ -193,6 +203,8 @@ docker compose up -d --build
 | `POST /api/sweep` | pull fresh KEV + EPSS and rescore now |
 | `POST /api/chatter/sweep` | look for public exploits and discussion now, then rescore |
 | `POST /api/sync` | pull every `git` repo now |
+| `POST /api/numbers/:id/fix` | admin mode: prove a fix and open or update its PR (runs in the background) |
+| `POST /api/fixes/follow` | check open fix PRs for merges now |
 | `POST /api/repos` | register a repo `{name, path, internetFacing}` |
 
 ## Layout
@@ -210,6 +222,7 @@ src/core/     the engine, shared by the CLI and the server (no framework code)
   graph.ts         the Machine view graph
   remote.ts        clone and pull repos Argus watches by URL
   fix/             admin mode: plan the package.json change, regenerate the lockfile, prove it
+  pr.ts            admin mode: worktree, commit, push, open or update the PR
 src/app/      NestJS: entities, scanner, event feed, API, Telegram
 web/          the Machine view (React + Vite)
 ```
@@ -227,3 +240,4 @@ web/          the Machine view (React + Vite)
 - [x] Watch repos by git URL, read-only public demo, Railway deploy
 - [ ] **Admin mode:** open the upgrade PR automatically ([plan](docs/admin-mode.md))
   - [x] Patch engine: plan, apply, regenerate the lockfile, prove (`argus fix`)
+  - [x] Pull requests: branch, push, open or update, follow until merged

@@ -29,6 +29,7 @@ import { isCredibleExploit } from '../core/chatter';
 import { publicUrl } from '../core/remote';
 import { canWrite, HttpRequest, READONLY } from './readonly.guard';
 import { SyncService } from './sync.service';
+import { AdminService } from './admin.service';
 
 /** A "number": all open vulnerabilities for one package@version in one repo. */
 export interface NumberDto {
@@ -92,6 +93,7 @@ export class ApiController {
     private readonly history: HistoryService,
     private readonly chatter: ChatterService,
     private readonly sync: SyncService,
+    private readonly admin: AdminService,
   ) {}
 
   // ---------- repos ----------
@@ -183,6 +185,7 @@ export class ApiController {
       numbers.filter((n) => n.level === level && (!repoId || n.repoId === repoId)).length;
     return {
       readonly: READONLY,
+      admin: this.admin.enabled,
       scanning: this.scanner.isRunning,
       watch: {
         intervalSec: this.watch.intervalMs / 1000,
@@ -244,7 +247,27 @@ export class ApiController {
     if (firstExploit)
       timeline.push({ at: firstExploit.createdAt, kind: 'EXPLOIT_PUBLISHED', text: `${firstExploit.query}: public exploit on ${firstExploit.source} (${firstExploit.title})`, level: 'CRITICAL' });
     timeline.sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
-    return { ...n, timeline, chatter };
+    const fix = await this.admin.get(n.repoId, n.name);
+    return { ...n, timeline, chatter, fix, fixing: this.admin.isRunning(n.repoId, n.name) };
+  }
+
+  /** Admin mode: prove a fix for this case and open (or update) its pull request, in the background. */
+  @Post('numbers/:id/fix')
+  async fixCase(@Param('id') id: string) {
+    const n = (await this.allNumbers()).find((x) => x.id === id);
+    if (!n) throw new NotFoundException();
+    const repo = await this.repos.findOneBy({ id: n.repoId });
+    if (!repo) throw new NotFoundException();
+    return this.admin.start(repo, {
+      ...n,
+      publicExploit: n.publicExploit ? { url: n.publicExploit.url, title: n.publicExploit.title } : null,
+    });
+  }
+
+  /** Check open PRs now (it also happens every PR_POLL_MIN). */
+  @Post('fixes/follow')
+  async followFixes() {
+    return { changed: await this.admin.follow() };
   }
 
   // ---------- live feed ----------

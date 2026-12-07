@@ -83,7 +83,8 @@ export type EventType =
   | 'INTEL'
   | 'LOCKFILE'
   | 'CHATTER'
-  | 'SYNC';
+  | 'SYNC'
+  | 'ADMIN';
 
 /** The live feed. Everything the system notices becomes an event. */
 @Entity('events')
@@ -135,4 +136,29 @@ export class MentionEntity {
 export class ChatterCheckEntity {
   @PrimaryColumn() query!: string;
   @Column({ type: DATE }) checkedAt!: Date;
+}
+
+/**
+ * Admin mode: one row per package Argus tried to fix in a repo. Holds the last attempt's outcome
+ * and, once opened, the pull request it follows until it's merged or closed.
+ */
+@Entity('fixes')
+export class FixEntity {
+  /** repoId|package name: one branch and one PR per package */
+  @PrimaryColumn() key!: string;
+  @Index() @Column() repoId!: string;
+  @Column() name!: string;
+  /** installed version when last tried */
+  @Column() version!: string;
+  @Column({ type: 'varchar' }) status!: 'blocked' | 'failed' | 'open' | 'merged' | 'closed';
+  @Column({ type: 'text', nullable: true }) reason!: string | null;
+  @Column({ type: 'text' }) summary!: string;
+  @Column({ type: 'simple-json', nullable: true }) proof!: { fixed: string[]; remaining: string[]; introduced: string[]; before: number; after: number } | null;
+  @Column({ type: 'int', nullable: true }) prNumber!: number | null;
+  @Column({ type: 'varchar', nullable: true }) prUrl!: string | null;
+  @Column({ type: 'varchar', nullable: true }) branch!: string | null;
+  /** autopilot or a person */
+  @Column({ type: 'varchar', default: 'admin' }) by!: 'admin' | 'autopilot';
+  @CreateDateColumn() createdAt!: Date;
+  @UpdateDateColumn() updatedAt!: Date;
 }

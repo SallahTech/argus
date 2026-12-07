@@ -15,7 +15,7 @@ Board: https://claude.ai/artifact/3DDCbZuadisJMAezino644
 1. **Pick the fix** from the countermeasure: a version bump, or a scoped override for a transitive package. A major bump of a direct dependency means *needs a human*: no PR.
 2. **Patch a clean checkout:** `package.json` + lockfile only, `--ignore-scripts`, lockfile-only mode of the repo's own package manager.
 3. **Prove it:** re-scan the patched tree. Only continue if the targeted CVEs are gone and nothing new appeared. If the proof fails: no PR, and the case file says why.
-4. **Open the PR** on `argus/fix-<pkg>-<version>`, body from the case file (score, attack path, KEV/EPSS, public exploit, before/after scan).
+4. **Open the PR** on `argus/fix-<package>`, body from the case file (score, attack path, KEV/EPSS, public exploit, before/after scan).
 5. **Track it:** one PR per case; update it when a new advisory lands; follow open / merged / closed; timeline entry and feed event.
 
 ## Build order
@@ -28,12 +28,13 @@ Board: https://claude.ai/artifact/3DDCbZuadisJMAezino644
 - [x] CLI: `argus fix <repo> <package> --dry-run` (the server will take case numbers in 4b/4c; they come from the database)
 - [x] Tests for npm, pnpm, yarn (npm, pnpm and yarn 1 checked against the real registry; yarn 4 only unit-tested so far)
 
-### 4b · GitHub
-- [ ] Branch `argus/fix-<pkg>-<version>`, commit, push with the token (header auth, never on disk)
-- [ ] Open the PR via the GitHub API, body from the case file
-- [ ] One PR per case: update it when a new advisory lands
-- [ ] Follow PR state: open, merged, closed
-- [ ] Store it; timeline entry + feed event
+### 4b · GitHub (done)
+- [x] Branch `argus/fix-<package>` in a separate worktree, commit, push with the token (header auth, never on disk)
+- [x] Open the PR via the GitHub API, body from the case file
+- [x] One PR per case: update it when a new advisory lands
+- [x] Follow PR state: open, merged, closed
+- [x] Store it; timeline entry + feed event
+- [ ] First real PR: Argus fixing its own cross-spawn CVE on Railway (needs `ARGUS_PR_TOKEN` and `ARGUS_PUBLIC_URL`)
 
 ### 4c · Dashboard + autopilot
 - [ ] OPEN PR button in the case file (admin only)

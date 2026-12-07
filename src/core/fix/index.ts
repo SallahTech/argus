@@ -3,7 +3,7 @@ import { promises as fs } from 'fs';
 import { tmpdir } from 'os';
 import { basename, join, relative, sep } from 'path';
 import { groupFindings, LEVEL_RANK, ThreatGroup } from '../group';
-import { Finding, ProgressFn, scanRepo, ScanResult } from '../pipeline';
+import { ChatterLookup, Finding, ProgressFn, scanRepo, ScanResult } from '../pipeline';
 import { Dependency, FetchFn, RepoContext, ThreatLevel } from '../types';
 import { regenerateLockfile, Runner } from './lockfile';
 import { applyEdits } from './manifest';
@@ -56,6 +56,8 @@ export interface FixOptions {
   onProgress?: ProgressFn;
   /** a scan of the repo as it is now, if you already have one */
   before?: ScanResult;
+  /** public exploit and discussion signals, so scores match the dashboard */
+  chatter?: ChatterLookup;
 }
 
 /** `name` or `name@version`; with several installed versions and no version, the worst one. */
@@ -122,7 +124,7 @@ const SKIP = new Set(['node_modules', '.git']);
  */
 export async function fixPackage(repoPath: string, target: string, opts: FixOptions): Promise<FixResult> {
   const progress = opts.onProgress ?? (() => {});
-  const before = opts.before ?? (await scanRepo(repoPath, opts.repo, opts.fetch, progress));
+  const before = opts.before ?? (await scanRepo(repoPath, opts.repo, opts.fetch, progress, opts.chatter));
   const group = pickGroup(groupFindings(before.findings), target);
   if (!group) throw new Error(`No open vulnerability for ${target} in ${basename(repoPath)}`);
   const head = group.findings[0];
@@ -167,7 +169,7 @@ export async function fixPackage(repoPath: string, target: string, opts: FixOpti
     }
 
     progress('fix', 'scanning the patched copy');
-    const after = await scanRepo(copy, opts.repo, opts.fetch, () => {});
+    const after = await scanRepo(copy, opts.repo, opts.fetch, () => {}, opts.chatter);
     const proof = prove(group, after.findings, before.findings, before.dependencies);
     result.proof = proof;
     result.lockfileChanges = versionChanges(before.dependencies, after.dependencies);
