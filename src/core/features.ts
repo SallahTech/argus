@@ -98,6 +98,14 @@ export const RULES: FeatureRule[] = [
     because: 'the bug needs allowDots, which this project never enables',
   },
   {
+    // cross-spawn exists to fix spawning on Windows: lib/parse.js returns the command untouched on
+    // every other OS, so its injection and ReDoS bugs (batch files, cmd.exe escaping) can't fire there
+    pkg: 'cross-spawn',
+    feature: 'Windows hosting',
+    detect: { kind: 'platform', os: 'windows' },
+    because: 'cross-spawn only rewrites commands on Windows; elsewhere it hands them to Node unchanged',
+  },
+  {
     pkg: 'next',
     feature: 'Windows hosting',
     appliesTo: /windows/i,
