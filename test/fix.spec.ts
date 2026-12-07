@@ -21,13 +21,21 @@ describe('planFix', () => {
     expect(planFix(t({ fixVersion: null }), {}, 'npm')).toBeNull();
   });
 
-  it('pins a transitive package under what pulls it in, per package manager', () => {
-    const x = { name: 'cross-spawn', version: '7.0.3', fixVersion: '7.0.5', path: ['typeorm', 'glob', 'foreground-child', 'cross-spawn'], direct: false };
-    expect(planFix(x, {}, 'npm')!.edits[0]).toEqual({ path: ['overrides', 'typeorm', 'cross-spawn'], value: '^7.0.5' });
-    expect(planFix(x, {}, 'pnpm')!.edits[0]).toEqual({ path: ['pnpm', 'overrides', 'foreground-child>cross-spawn'], value: '^7.0.5' });
-    expect(planFix(x, {}, 'yarn-classic')!.edits[0]).toEqual({ path: ['resolutions', 'typeorm/**/cross-spawn'], value: '^7.0.5' });
-    expect(planFix(x, {}, 'yarn-berry')!.edits[0]).toEqual({ path: ['resolutions', 'foreground-child/cross-spawn'], value: '^7.0.5' });
+  it('upgrades every copy in the same major line of a transitive package', () => {
+    const x = { name: 'cross-spawn', version: '7.0.3', fixVersion: '7.0.5', path: ['typeorm', 'glob', 'foreground-child', 'cross-spawn'], direct: false, versions: ['7.0.3', '6.0.5'] };
+    expect(planFix(x, {}, 'npm')).toMatchObject({ edits: [{ path: ['overrides', 'cross-spawn@^7'], value: '^7.0.5' }], summary: 'Upgrade every cross-spawn 7.x to 7.0.5' });
+    expect(planFix(x, {}, 'pnpm')!.edits[0]).toEqual({ path: ['pnpm', 'overrides', 'cross-spawn@^7'], value: '^7.0.5' });
+    expect(planFix({ ...x, version: '0.3.1', fixVersion: '0.3.4', versions: ['0.3.1'] }, {}, 'npm')!.edits[0].path).toEqual(['overrides', 'cross-spawn@^0.3']);
     expect(planFix({ ...x, fixVersion: '8.0.0' }, {}, 'npm')!.blocked).toMatch(/Upgrade typeorm instead/);
+  });
+
+  it('yarn: pins by name with one major line, under the parent with several', () => {
+    const x = { name: 'cross-spawn', version: '7.0.3', fixVersion: '7.0.5', path: ['typeorm', 'glob', 'foreground-child', 'cross-spawn'], direct: false, versions: ['7.0.3'] };
+    expect(planFix(x, {}, 'yarn-classic')!.edits[0]).toEqual({ path: ['resolutions', '**/cross-spawn'], value: '^7.0.5' });
+    expect(planFix(x, {}, 'yarn-berry')!.edits[0]).toEqual({ path: ['resolutions', 'cross-spawn'], value: '^7.0.5' });
+    const mixed = { ...x, versions: ['7.0.3', '6.0.5'] };
+    expect(planFix(mixed, {}, 'yarn-classic')!.edits[0]).toEqual({ path: ['resolutions', 'typeorm/**/cross-spawn'], value: '^7.0.5' });
+    expect(planFix(mixed, {}, 'yarn-berry')!.edits[0]).toEqual({ path: ['resolutions', 'foreground-child/cross-spawn'], value: '^7.0.5' });
   });
 
   it('treats 0.x minor steps as major', () => {
@@ -92,11 +100,30 @@ describe('fixPackage', () => {
 
   it('pins a transitive package and writes the result when asked', async () => {
     const dir = project('4.17.21', '7.0.3');
-    const run = fakeNpm((pkg) => ['4.17.21', pkg.overrides?.typeorm?.['cross-spawn']?.replace('^', '') ?? '7.0.3']);
+    const run = fakeNpm((pkg) => ['4.17.21', pkg.overrides?.['cross-spawn@^7']?.replace('^', '') ?? '7.0.3']);
     const r = await fixPackage(dir, 'cross-spawn', { repo, fetch: feeds, run });
-    expect(r).toMatchObject({ status: 'ready', written: true, plan: { kind: 'override', summary: 'Pin cross-spawn 7.0.5 under typeorm' } });
-    expect(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).overrides).toEqual({ typeorm: { 'cross-spawn': '^7.0.5' } });
+    expect(r).toMatchObject({ status: 'ready', written: true, plan: { kind: 'override', summary: 'Upgrade every cross-spawn 7.x to 7.0.5' } });
+    expect(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).overrides).toEqual({ 'cross-spawn@^7': '^7.0.5' });
     expect(readFileSync(join(dir, 'package-lock.json'), 'utf8')).toContain('"version": "7.0.5"');
+  });
+
+  it('fixes a copy shared by a production and a dev dependency (the live demo case)', async () => {
+    // typeorm (prod) and jest's execa (dev) share one cross-spawn 7.0.3: a pin under typeorm alone would leave it
+    const dir = project('4.17.21', '7.0.3');
+    const shared = (xspawn: string) => {
+      const l = JSON.parse(lock('4.17.21', xspawn));
+      l.packages[''].devDependencies = { execa: '^5.0.0' };
+      l.packages['node_modules/execa'] = { version: '5.1.1', dev: true, dependencies: { 'cross-spawn': '^7.0.3' } };
+      return JSON.stringify(l);
+    };
+    writeFileSync(join(dir, 'package-lock.json'), shared('7.0.3'));
+    const run: Runner = async (_c, _a, cwd) => {
+      const pkg = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8'));
+      writeFileSync(join(cwd, 'package-lock.json'), shared(pkg.overrides['cross-spawn@^7'].replace('^', '')));
+      return { code: 0, stdout: '', stderr: '' };
+    };
+    const r = await fixPackage(dir, 'cross-spawn', { repo, fetch: feeds, run, dryRun: true });
+    expect(r).toMatchObject({ status: 'ready', proof: { remaining: [] } });
   });
 
   it('refuses when the lockfile still has the vulnerable version', async () => {

@@ -12,7 +12,7 @@ Board: https://claude.ai/artifact/3DDCbZuadisJMAezino644
 
 ## One case, end to end
 
-1. **Pick the fix** from the countermeasure: a version bump, or a scoped override for a transitive package. A major bump of a direct dependency means *needs a human*: no PR.
+1. **Pick the fix** from the countermeasure: a version bump, or for a transitive package an override of every copy in the same major line (`"cross-spawn@^7": "^7.1.1"`). A pin under one parent isn't enough when the copy is shared, which the first real run proved. A major bump of a direct dependency means *needs a human*: no PR.
 2. **Patch a clean checkout:** `package.json` + lockfile only, `--ignore-scripts`, lockfile-only mode of the repo's own package manager.
 3. **Prove it:** re-scan the patched tree. Only continue if the targeted CVEs are gone and nothing new appeared. If the proof fails: no PR, and the case file says why.
 4. **Open the PR** on `argus/fix-<package>`, body from the case file (score, attack path, KEV/EPSS, public exploit, before/after scan).
