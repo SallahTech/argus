@@ -132,7 +132,14 @@ export async function fixPackage(repoPath: string, target: string, opts: FixOpti
   const lockRel = relative(repoPath, before.lockfile.file).split(sep).join('/');
   const manifestText = await fs.readFile(join(repoPath, 'package.json'), 'utf8');
   const plan = planFix(
-    { name: group.name, version: group.version, fixVersion: group.fixVersion, path: group.path, direct: head.dependency.direct },
+    {
+      name: group.name,
+      version: group.version,
+      fixVersion: group.fixVersion,
+      path: group.path,
+      direct: head.dependency.direct,
+      versions: [...new Set(before.dependencies.filter((d) => d.name === group.name).map((d) => d.version))],
+    },
     JSON.parse(manifestText) as RootManifest,
     before.lockfile.format,
   );

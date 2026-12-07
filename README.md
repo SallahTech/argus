@@ -126,7 +126,7 @@ node dist/cli.js fix ../your-app cross-spawn --dry-run   # show the change and t
 node dist/cli.js fix ../your-app cross-spawn             # write package.json + lockfile
 ```
 
-Argus plans the change in your package manager's own terms (a version bump, or a pin scoped under the dependency that pulls the package in), applies it to a throwaway copy, and regenerates **only the lockfile**: `npm --package-lock-only`, `pnpm --lockfile-only`, `yarn --mode=update-lockfile`, always with install scripts off and no secrets in the environment. It never runs your code. Then it scans the copy and only calls the fix ready when the target's vulnerabilities are gone and nothing relevant came in with it. Major upgrades are left to a person.
+Argus plans the change in your package manager's own terms (a version bump, or an override that moves every copy in the same major line to the fixed version, since they all accept it by semver; other majors are left alone), applies it to a throwaway copy, and regenerates **only the lockfile**: `npm --package-lock-only`, `pnpm --lockfile-only`, `yarn --mode=update-lockfile`, always with install scripts off and no secrets in the environment. It never runs your code. Then it scans the copy and only calls the fix ready when the target's vulnerabilities are gone and nothing relevant came in with it. Major upgrades are left to a person.
 
 ### Pull requests
 

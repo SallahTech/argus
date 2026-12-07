@@ -16,7 +16,7 @@ export function renderFix(r: FixResult): string {
   const out: string[] = [];
   out.push(`${c.yellow}┌──────────────────────────────────────────────────────────┐${c.reset}`);
   out.push(`${c.yellow}│${c.reset} ${c.bold}ARGUS // ADMIN${c.reset}  ${target.name}@${target.version} · ${target.level} ${target.score}`);
-  out.push(`${c.yellow}│${c.reset} ${plan.summary} ${c.dim}(${plan.bump}${plan.kind === 'override' ? ', scoped override' : ''})${c.reset}`);
+  out.push(`${c.yellow}│${c.reset} ${plan.summary} ${c.dim}(${plan.bump}${plan.kind === 'override' ? ', override' : ''})${c.reset}`);
   out.push(`${c.yellow}└──────────────────────────────────────────────────────────┘${c.reset}`);
 
   if (r.status === 'blocked') {
