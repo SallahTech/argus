@@ -44,5 +44,8 @@
     "roots": [
       "<rootDir>/test"
     ]
+  },
+  "overrides": {
+    "cross-spawn@^7": "^7.1.1"
   }
 }
