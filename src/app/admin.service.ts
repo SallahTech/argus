@@ -117,6 +117,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
       const out = await openFixPr(packageKey, {
         ...where,
         repo: repoContext(repo),
+        author: { name: process.env.ARGUS_GIT_NAME ?? 'Argus', email: process.env.ARGUS_GIT_EMAIL ?? 'argus@noreply.invalid' },
         chatter: await this.chatter.lookup(),
         onProgress: (step, detail) => void (step === 'fix' && say(`ADMIN ${c.caseNo} · ${detail}`)),
         describe: (fix) =>

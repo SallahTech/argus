@@ -98,7 +98,8 @@ export async function openFixPr(pkg: string, o: OpenPrOptions): Promise<PrOutcom
   const t = o.target;
   const pushUrl = t.pushUrl ?? `https://github.com/${t.owner}/${t.repo}.git`;
   const auth = authArgs(pushUrl, t.token);
-  const author = o.author ?? { name: 'Argus', email: 'argus@users.noreply.github.com' };
+  // never <name>@users.noreply.github.com: GitHub credits that to whoever owns the username
+  const author = o.author ?? { name: 'Argus', email: 'argus@noreply.invalid' };
 
   const { default_branch: base } = await gh<{ default_branch: string }>(t, f, 'GET', '');
   const branch = branchFor(pkg.replace(/(.)@.*$/, '$1'));

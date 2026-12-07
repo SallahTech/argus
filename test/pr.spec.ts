@@ -56,7 +56,7 @@ describe('openFixPr', () => {
 
     expect(out).toMatchObject({ created: true, fix: { status: 'ready' }, pr: { number: 1, branch: 'argus/fix-lodash', title: 'Argus: Upgrade lodash 4.17.20 → 4.17.21', state: 'open' } });
     expect(gh.pulls[0].base).toBe('main');
-    expect(git(gh.bare, 'log', '-1', '--format=%an|%s', 'argus/fix-lodash').trim()).toBe('Argus|fix(deps): upgrade lodash 4.17.20 → 4.17.21');
+    expect(git(gh.bare, 'log', '-1', '--format=%an|%ae|%s', 'argus/fix-lodash').trim()).toBe('Argus|argus@noreply.invalid|fix(deps): upgrade lodash 4.17.20 → 4.17.21');
     expect(git(gh.bare, 'diff', '--name-only', 'main', 'argus/fix-lodash').trim().split('\n').sort()).toEqual(['package-lock.json', 'package.json']);
     // the checkout Argus scans is left exactly as it was
     expect(git(gh.checkout, 'status', '--porcelain')).toBe('');
