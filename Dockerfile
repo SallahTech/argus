@@ -10,7 +10,8 @@ RUN npm run build && npm prune --omit=dev
 
 FROM node:22-alpine
 # git: Argus clones the repos it watches and replays their lockfile history
-RUN apk add --no-cache git
+# corepack: pnpm and yarn for admin mode, at the version each repo pins
+RUN apk add --no-cache git && corepack enable pnpm yarn
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules
