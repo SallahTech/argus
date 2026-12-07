@@ -190,6 +190,21 @@ describe('Next.js: platform and opt-in feature rules (pingBot-UI findings)', () 
     expect(checkFeature(next, vuln('Next.js Vulnerable to Denial of Service with Server Components'), plain, linux)).toBeUndefined());
 });
 
+describe('cross-spawn: only exploitable on Windows (the CASE-92709 lesson)', () => {
+  const xs = dep('cross-spawn', { path: ['typeorm', 'glob', 'foreground-child', 'cross-spawn'] });
+  const linux = { name: 'argus', internetFacing: true, platform: 'linux' as const, platformSource: 'argus.config.json' };
+  it.each([
+    'Command injection when spawning batch files',
+    'Argument injection via backslashes before a double quote',
+    'Regular Expression Denial of Service (ReDoS) in cross-spawn',
+  ])('%s: ruled out on Linux, kept on Windows', (summary) => {
+    const v = vuln(summary, { severity: 'CRITICAL' });
+    expect(checkFeature(xs, v, src({}), linux)).toMatchObject({ status: 'unused', kind: 'platform' });
+    expect(checkFeature(xs, v, src({}), { ...linux, platform: 'windows' })?.status).toBe('used');
+    expect(checkFeature(xs, v, src({}), { name: 'x', internetFacing: true })).toBeUndefined();
+  });
+});
+
 describe('platform detection', () => {
   const { mkdtempSync, writeFileSync } = require('fs');
   const { tmpdir } = require('os');

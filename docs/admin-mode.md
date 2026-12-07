@@ -34,7 +34,8 @@ Board: https://claude.ai/artifact/3DDCbZuadisJMAezino644
 - [x] One PR per case: update it when a new advisory lands
 - [x] Follow PR state: open, merged, closed
 - [x] Store it; timeline entry + feed event
-- [ ] First real PR: Argus fixing its own cross-spawn CVE on Railway (needs `ARGUS_PR_TOKEN` and `ARGUS_PUBLIC_URL`)
+- [x] First real PR: Argus fixed its own cross-spawn CVE on Railway ([#14](https://github.com/SallahTech/argus/pull/14)). The first attempt was refused by the proof (shared copy), which led to the major-line override
+- [x] CI on every PR (`.github/workflows/ci.yml`), so bot PRs get checked before merging
 
 ### 4c · Dashboard + autopilot
 - [ ] OPEN PR button in the case file (admin only)
