@@ -10,18 +10,19 @@ import { join, resolve } from 'path';
 import { Repository } from 'typeorm';
 import { AlertService } from './app/alert.service';
 import { ApiController } from './app/api.controller';
-import { ChatterCheckEntity, EventEntity, FindingEntity, HistoryCacheEntity, MentionEntity, RepositoryEntity, USE_POSTGRES } from './app/entities';
+import { ChatterCheckEntity, EventEntity, FindingEntity, FixEntity, HistoryCacheEntity, MentionEntity, RepositoryEntity, USE_POSTGRES } from './app/entities';
 import { ChatterService } from './app/chatter.service';
 import { EventsService } from './app/events.service';
 import { ScanService } from './app/scan.service';
 import { WatchService } from './app/watch.service';
 import { HistoryService } from './app/history.service';
 import { SyncService } from './app/sync.service';
+import { AdminService } from './app/admin.service';
 import { loadConfig, resolveRepo } from './app/config';
 import { READONLY, ReadonlyGuard } from './app/readonly.guard';
 import { APP_GUARD } from '@nestjs/core';
 
-const ENTITIES = [RepositoryEntity, FindingEntity, EventEntity, HistoryCacheEntity, MentionEntity, ChatterCheckEntity];
+const ENTITIES = [RepositoryEntity, FindingEntity, EventEntity, HistoryCacheEntity, MentionEntity, ChatterCheckEntity, FixEntity];
 const ROOT = resolve(__dirname, '..');
 /** where Argus keeps its own clones of `git` repos */
 const WORKDIR = resolve(ROOT, process.env.ARGUS_WORKDIR ?? '.argus-repos');
@@ -83,7 +84,7 @@ class Bootstrapper implements OnApplicationBootstrap {
     TypeOrmModule.forFeature(ENTITIES),
   ],
   controllers: [ApiController],
-  providers: [ScanService, WatchService, HistoryService, ChatterService, SyncService, AlertService, EventsService, Bootstrapper, { provide: APP_GUARD, useClass: ReadonlyGuard }],
+  providers: [ScanService, WatchService, HistoryService, ChatterService, SyncService, AdminService, AlertService, EventsService, Bootstrapper, { provide: APP_GUARD, useClass: ReadonlyGuard }],
 })
 class AppModule {}
 
