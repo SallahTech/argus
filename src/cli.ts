@@ -4,6 +4,8 @@ import { renderHistory } from './core/history/render';
 import { replayHistory } from './core/history/replay';
 import { scanRepo } from './core/pipeline';
 import { renderReport } from './core/report';
+import { fixPackage } from './core/fix';
+import { renderFix } from './core/fix/render';
 import { detectPlatform } from './core/platform';
 
 const USAGE = `usage:
@@ -12,6 +14,9 @@ const USAGE = `usage:
   argus history <path-to-repo> [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--internet-facing] [--json]
       time machine: replay the lockfile's git history against what was known each day
       (default: the last 365 days)
+  argus fix <path-to-repo> <package>[@version] [--dry-run] [--internet-facing] [--json]
+      admin mode: change package.json, update the lockfile (no install scripts run),
+      re-scan and prove the vulnerability is gone. --dry-run shows it without writing
 
 reads package-lock.json, pnpm-lock.yaml or yarn.lock (classic or berry)`;
 
@@ -23,7 +28,8 @@ const flag = (args: string[], name: string) => {
 async function main() {
   const args = process.argv.slice(2);
   const history = args[0] === 'history';
-  const rest = history ? args.slice(1) : args;
+  const fix = args[0] === 'fix';
+  const rest = history || fix ? args.slice(1) : args;
   const valued = new Set(['--since', '--until', '--platform']);
   const target = rest.find((a, i) => !a.startsWith('--') && !valued.has(rest[i - 1]));
   if (!target) {
@@ -40,6 +46,26 @@ async function main() {
     platformSource: detected?.source,
   };
   const json = rest.includes('--json');
+
+  if (fix) {
+    const positional = rest.filter((a, i) => !a.startsWith('--') && !valued.has(rest[i - 1]));
+    const pkg = positional[1];
+    if (!pkg) {
+      console.error(USAGE);
+      process.exit(2);
+    }
+    const result = await fixPackage(repoPath, pkg, {
+      repo,
+      dryRun: rest.includes('--dry-run'),
+      onProgress: json ? undefined : (step, detail) => console.error(`\x1b[2m${step.padEnd(8)} ${detail}\x1b[0m`),
+    });
+    if (json) {
+      const { files, ...rest } = result;
+      console.log(JSON.stringify({ ...rest, files: Object.keys(files) }, null, 2));
+    } else console.log(renderFix(result));
+    if (result.status !== 'ready') process.exitCode = 1;
+    return;
+  }
 
   if (history) {
     const report = await replayHistory(repoPath, repo, {

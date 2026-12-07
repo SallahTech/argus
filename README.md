@@ -119,6 +119,15 @@ node dist/cli.js ../your-app --json
 
 It exits with code `1` when something is CRITICAL, so you can use it to gate CI.
 
+## Admin mode: fixing it
+
+```bash
+node dist/cli.js fix ../your-app cross-spawn --dry-run   # show the change and the proof
+node dist/cli.js fix ../your-app cross-spawn             # write package.json + lockfile
+```
+
+Argus plans the change in your package manager's own terms (a version bump, or a pin scoped under the dependency that pulls the package in), applies it to a throwaway copy, and regenerates **only the lockfile**: `npm --package-lock-only`, `pnpm --lockfile-only`, `yarn --mode=update-lockfile`, always with install scripts off and no secrets in the environment. It never runs your code. Then it scans the copy and only calls the fix ready when the target's vulnerabilities are gone and nothing relevant came in with it. Major upgrades are left to a person. Pull requests are next: see [docs/admin-mode.md](docs/admin-mode.md).
+
 ## Time machine
 
 ```bash
@@ -200,6 +209,7 @@ src/core/     the engine, shared by the CLI and the server (no framework code)
   history/         time machine: lockfile git history replayed against past intel
   graph.ts         the Machine view graph
   remote.ts        clone and pull repos Argus watches by URL
+  fix/             admin mode: plan the package.json change, regenerate the lockfile, prove it
 src/app/      NestJS: entities, scanner, event feed, API, Telegram
 web/          the Machine view (React + Vite)
 ```
@@ -215,4 +225,5 @@ web/          the Machine view (React + Vite)
 - [x] Time machine: lead time before KEV, time to fix (`argus history`)
 - [x] Timeline scrubber in the Machine view
 - [x] Watch repos by git URL, read-only public demo, Railway deploy
-- [ ] **Admin mode:** open the upgrade PR automatically
+- [ ] **Admin mode:** open the upgrade PR automatically ([plan](docs/admin-mode.md))
+  - [x] Patch engine: plan, apply, regenerate the lockfile, prove (`argus fix`)
